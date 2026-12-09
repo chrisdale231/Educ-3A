@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../services/app_state.dart';
 import '../services/audio_service.dart';
 import 'progress.dart';
+import 'sync_data_screen.dart';
 
 const _profileLightAsset = 'assets/images/profile_light.png';
 const _profileDarkAsset = 'assets/images/profile_dark.png';
@@ -27,6 +28,9 @@ const _completedSessionsDarkAsset =
     'assets/images/profile_completed_sessions_dark.png';
 const _earnedStarsLightAsset = 'assets/images/profile_earned_stars_light.png';
 const _earnedStarsDarkAsset = 'assets/images/profile_earned_stars_dark.png';
+const _syncLightAsset = 'assets/images/Glossy blue sync data button.png';
+const _syncDarkAsset =
+    'assets/images/Neon Sync Data button with dual arrows.png';
 const _cyan = Color(0xFF23D4F2);
 const _purple = Color(0xFF8B43FF);
 const _navy = Color(0xFF071747);
@@ -44,39 +48,31 @@ Future<bool?> showLearnerProfileDialog({
     barrierColor: Colors.black54,
     builder: (dialogContext) {
       final media = MediaQuery.of(dialogContext);
-      final double safeScreenHeight =
-          (media.size.height - media.padding.vertical - 12)
-              .clamp(0.0, media.size.height)
-              .toDouble();
-      final double widthFromHeight = safeScreenHeight * 941 / 1672;
       final double dialogWidth = math.min(
-        (media.size.width - 12).clamp(0.0, media.size.width).toDouble(),
-        math.min(widthFromHeight, 600),
+        (media.size.width - 8).clamp(0.0, media.size.width).toDouble(),
+        620,
       );
-      final double availableHeight =
-          (safeScreenHeight - media.viewInsets.bottom)
-              .clamp(0.0, media.size.height)
-              .toDouble();
-      final double naturalHeight = dialogWidth * 1672 / 941;
-      final double dialogHeight = math.min(naturalHeight, availableHeight);
+      final double dialogHeight = (media.size.height -
+              media.padding.vertical -
+              media.viewInsets.bottom -
+              8)
+          .clamp(0.0, media.size.height)
+          .toDouble();
 
-      return Padding(
-        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-        child: Center(
+      return SafeArea(
+        minimum: const EdgeInsets.all(4),
+        child: Align(
+          alignment: Alignment.topCenter,
           child: Material(
             type: MaterialType.transparency,
-            child: SizedBox(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
               width: dialogWidth,
               height: dialogHeight,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: SingleChildScrollView(
-                  child: SizedBox(
-                    width: dialogWidth,
-                    height: naturalHeight,
-                    child: LearnerProfileScreen(state: state, audio: audio),
-                  ),
-                ),
+                borderRadius: BorderRadius.circular(20),
+                child: LearnerProfileScreen(state: state, audio: audio),
               ),
             ),
           ),
@@ -180,6 +176,7 @@ class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
   late String _gender;
   late bool _editing;
   bool _saving = false;
+  bool _syncPressed = false;
   bool _changed = false;
 
   @override
@@ -304,16 +301,35 @@ class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
     }
   }
 
+  void _openSyncData() {
+    widget.audio.effect('tap');
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SyncDataScreen(
+          state: widget.state,
+          audio: widget.audio,
+        ),
+      ),
+    );
+  }
+
+  void _setSyncPressed(bool pressed) {
+    if (_syncPressed == pressed) return;
+    setState(() => _syncPressed = pressed);
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = !widget.state.lightMode;
     final backgroundAsset = dark ? _profileDarkAsset : _profileLightAsset;
 
     return Scaffold(
-      backgroundColor: dark ? const Color(0xFF061A3B) : const Color(0xFFF3F8FF),
+      backgroundColor: Colors.transparent,
       body: Center(
         child: FittedBox(
-          fit: BoxFit.contain,
+          // Stretch the supplied panel to the safe phone area so the profile
+          // stays large and readable on tall Android screens.
+          fit: BoxFit.fill,
           child: SizedBox(
             width: _designWidth,
             height: _designHeight,
@@ -357,6 +373,34 @@ class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
                         child: _TransparentTap(onTap: _close),
                       ),
                     ],
+                  ),
+                ),
+
+                Positioned(
+                  right: 5,
+                  top: 16,
+                  width: 390,
+                  height: 130,
+                  child: Semantics(
+                    button: true,
+                    label: 'Open Sync Data',
+                    child: AnimatedScale(
+                      scale: _syncPressed ? 1.08 : 1,
+                      duration: const Duration(milliseconds: 140),
+                      curve: _syncPressed
+                          ? Curves.easeOutBack
+                          : Curves.easeOutCubic,
+                      child: InkWell(
+                        onTap: _openSyncData,
+                        onHighlightChanged: _setSyncPressed,
+                        borderRadius: BorderRadius.circular(50),
+                        child: Image.asset(
+                          dark ? _syncDarkAsset : _syncLightAsset,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.high,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
 
@@ -458,6 +502,7 @@ class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
                   width: 881,
                   height: 305,
                   child: _LearningProgressPanel(
+                    state: widget.state,
                     dark: dark,
                     tagalog: widget.state.isTagalog,
                     onProgress: () {
@@ -646,8 +691,12 @@ class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
 
 class _LearningProgressPanel extends StatelessWidget {
   const _LearningProgressPanel(
-      {required this.dark, required this.tagalog, required this.onProgress});
+      {required this.state,
+      required this.dark,
+      required this.tagalog,
+      required this.onProgress});
 
+  final AppState state;
   final bool dark;
   final bool tagalog;
   final VoidCallback onProgress;
@@ -660,7 +709,7 @@ class _LearningProgressPanel extends StatelessWidget {
     return Semantics(
       container: true,
       label:
-          'My Learning Progress. 0 percent complete. 0 completed sessions. 0 earned stars.',
+          'My Learning Progress. ${state.overallPercentLabel} complete. ${state.completedSessions} completed sessions. 0 earned stars.',
       child: Stack(
         children: [
           Positioned.fill(
@@ -748,11 +797,11 @@ class _LearningProgressPanel extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
-                child: const Align(
+                child: Align(
                   alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
-                    widthFactor: 0,
-                    child: DecoratedBox(
+                    widthFactor: state.overallProgress,
+                    child: const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
@@ -773,7 +822,7 @@ class _LearningProgressPanel extends StatelessWidget {
             top: 111,
             width: 145,
             child: Text(
-              '0%',
+              state.overallPercentLabel,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: foreground,
@@ -792,7 +841,7 @@ class _LearningProgressPanel extends StatelessWidget {
               imageAsset: dark
                   ? _completedSessionsDarkAsset
                   : _completedSessionsLightAsset,
-              value: '0',
+              value: '${state.completedSessions}',
               label: 'Completed Sessions',
             ),
           ),

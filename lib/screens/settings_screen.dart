@@ -49,25 +49,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _sectionTitle(
-                            Icons.language, label('Language', 'Wika')),
-                        const SizedBox(height: 6),
-                        Text(label('Choose the language for the entire app.',
-                            'Piliin ang wika para sa buong app.')),
-                        const SizedBox(height: 14),
-                        Row(children: [
-                          Expanded(child: _languageButton('English', 'en')),
-                          const SizedBox(width: 10),
-                          Expanded(child: _languageButton('Tagalog', 'tl')),
-                        ]),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FluidCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
                         _sectionTitle(Icons.palette_outlined,
                             label('Appearance', 'Hitsura')),
                         const SizedBox(height: 6),
@@ -119,23 +100,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   fontWeight: FontWeight.bold,
                 )),
       ]);
-
-  Widget _languageButton(String title, String code) {
-    final selected = widget.state.languageCode == code;
-    final colors = Theme.of(context).colorScheme;
-    return OutlinedButton.icon(
-      onPressed: () => widget.state.setLanguage(code),
-      style: OutlinedButton.styleFrom(
-        backgroundColor: selected ? colors.primaryContainer : colors.surface,
-        side: BorderSide(
-            color: selected ? colors.primary : colors.outlineVariant,
-            width: selected ? 2 : 1),
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-      ),
-      icon: Icon(selected ? Icons.check_circle : Icons.language, size: 20),
-      label: Text(title),
-    );
-  }
 
   Widget _themeSwitch() {
     final light = widget.state.lightMode;

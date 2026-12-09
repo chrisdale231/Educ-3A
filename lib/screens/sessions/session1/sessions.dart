@@ -5,8 +5,16 @@ import 'package:flutter/material.dart';
 
 import '../../../services/app_state.dart';
 import '../../../services/audio_service.dart';
+import '../../../widgets/session_access_gate.dart';
 import '../../home_screen.dart';
 import '../../profile.dart';
+import '../session2/home_screen.dart';
+import '../session3/home_screen.dart';
+import '../session4/home_screen.dart';
+import '../session5/home_screen.dart';
+import '../session6/home_screen.dart';
+import '../session7/home_screen.dart';
+import '../session8/home_screen.dart';
 
 class SessionsScreen extends StatelessWidget {
   const SessionsScreen({
@@ -33,37 +41,47 @@ class SessionsScreen extends StatelessWidget {
     ),
     _SessionDay(
       buttonAsset: 'assets/images/Glossy cyan Session 2 button-1.png',
-      semanticsLabel: 'Session 2, Density, locked',
+      semanticsLabel: 'Session 2, Density, unlocked',
+      unlocked: true,
     ),
     _SessionDay(
       buttonAsset: 'assets/images/Glossy Cyan Session 3 Game Button-2.png',
-      semanticsLabel: 'Session 3, Pressure, locked',
+      semanticsLabel: 'Session 3, Pressure, unlocked',
+      unlocked: true,
     ),
     _SessionDay(
       buttonAsset: 'assets/images/Glossy cyan Session 4 button-4.png',
-      semanticsLabel: 'Session 4, Buoyancy, locked',
+      semanticsLabel: 'Session 4, Average Density',
+      unlocked: true,
     ),
     _SessionDay(
       buttonAsset: 'assets/images/Glossy cyan Session 5 button-6.png',
-      semanticsLabel: 'Session 5, Viscosity, locked',
+      semanticsLabel: 'Session 5, Buoyancy',
+      unlocked: true,
     ),
     _SessionDay(
       buttonAsset: 'assets/images/Glossy Session 6 game button-5.png',
-      semanticsLabel: 'Session 6, Flow, locked',
+      semanticsLabel: 'Session 6, Fair Tests',
+      unlocked: true,
     ),
     _SessionDay(
       buttonAsset: 'assets/images/Glossy blue Session 7 button-8.png',
-      semanticsLabel: "Session 7, Pascal's Principle, locked",
+      semanticsLabel: "Session 7, Pascal's Principle, unlocked",
+      unlocked: true,
     ),
     _SessionDay(
       buttonAsset: 'assets/images/Glossy cyan Session 8 game button-7.png',
       semanticsLabel:
-          "Session 8, Archimedes' Principle and Review Quiz, locked",
+          "Session 8, Archimedes' Principle and Review Quiz, unlocked",
+      unlocked: true,
     ),
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: state, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final bool isLight = state.lightMode;
 
     return Scaffold(
@@ -150,20 +168,65 @@ class SessionsScreen extends StatelessWidget {
                                   mainAxisSpacing: rowSpacing,
                                   childAspectRatio: 2098 / 749,
                                 ),
-                                itemCount: _days.length,
+                                itemCount: 3,
                                 itemBuilder: (BuildContext context, int index) {
                                   final _SessionDay day = _days[index];
+                                  final teacherLocked =
+                                      !state.sync.canOpenSession(index + 1);
                                   return _SessionCard(
                                     day: day,
+                                    teacherLocked: teacherLocked,
+                                    accessUnknown:
+                                        !state.sync.sessionAccessKnown,
                                     onTap: day.unlocked
                                         ? () {
+                                            if (!state.sync
+                                                .canOpenSession(index + 1)) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                    content: Text(
+                                                  state.sync.sessionAccessKnown
+                                                      ? teacherLockedMessage
+                                                      : sessionAccessUnknownMessage,
+                                                )),
+                                              );
+                                              return;
+                                            }
                                             audio.effect('tap');
                                             Navigator.of(context).push(
                                               MaterialPageRoute<void>(
-                                                builder: (_) => HomeScreen(
-                                                  state: state,
-                                                  audio: audio,
-                                                ),
+                                                builder: (_) => switch (index) {
+                                                  1 => Session2HomeScreen(
+                                                      state: state,
+                                                      audio: audio,
+                                                    ),
+                                                  2 => Session3HomeScreen(
+                                                      state: state,
+                                                      audio: audio,
+                                                    ),
+                                                  3 => Session4HomeScreen(
+                                                      state: state,
+                                                      audio: audio),
+                                                  4 => Session5HomeScreen(
+                                                      state: state,
+                                                      audio: audio),
+                                                  5 => Session6HomeScreen(
+                                                      state: state,
+                                                      audio: audio),
+                                                  6 => Session7HomeScreen(
+                                                      state: state,
+                                                      audio: audio,
+                                                    ),
+                                                  7 => Session8HomeScreen(
+                                                      state: state,
+                                                      audio: audio,
+                                                    ),
+                                                  _ => HomeScreen(
+                                                      state: state,
+                                                      audio: audio,
+                                                    ),
+                                                },
                                               ),
                                             );
                                           }
@@ -372,10 +435,14 @@ class _LearnerAvatarState extends State<_LearnerAvatar> {
 class _SessionCard extends StatefulWidget {
   const _SessionCard({
     required this.day,
+    required this.teacherLocked,
+    required this.accessUnknown,
     this.onTap,
   });
 
   final _SessionDay day;
+  final bool teacherLocked;
+  final bool accessUnknown;
   final VoidCallback? onTap;
 
   @override
@@ -431,9 +498,13 @@ class _SessionCardState extends State<_SessionCard>
     return ScaleTransition(
       scale: _scale,
       child: Semantics(
-        label: widget.day.semanticsLabel,
+        label: widget.teacherLocked
+            ? widget.accessUnknown
+                ? '${widget.day.semanticsLabel}, access not synchronized'
+                : '${widget.day.semanticsLabel}, locked by teacher'
+            : widget.day.semanticsLabel,
         button: true,
-        enabled: widget.day.unlocked,
+        enabled: widget.day.unlocked && !widget.teacherLocked,
         child: InkWell(
           onTap: widget.onTap == null ? null : _handleTap,
           borderRadius: BorderRadius.circular(18),
@@ -446,7 +517,7 @@ class _SessionCardState extends State<_SessionCard>
                   widget.day.buttonAsset,
                   fit: BoxFit.fill,
                 ),
-                if (!widget.day.unlocked) ...<Widget>[
+                if (!widget.day.unlocked || widget.teacherLocked) ...<Widget>[
                   ColoredBox(color: Colors.white.withValues(alpha: 0.72)),
                   const Center(
                     child: Icon(

@@ -1,0 +1,15 @@
+diff --git a/node_modules/@react-native-windows/cli/src/powershell/WindowsStoreAppUtils.psm1 b/node_modules/@react-native-windows/cli/src/powershell/WindowsStoreAppUtils.psm1
+--- a/node_modules/@react-native-windows/cli/src/powershell/WindowsStoreAppUtils.psm1
++++ b/node_modules/@react-native-windows/cli/src/powershell/WindowsStoreAppUtils.psm1
+@@ -156,6 +156,10 @@ function Invoke-ElevatedScriptBlock {
+         )
+ 
+-        $process = Start-Process -FilePath "$PSHOME\pwsh.exe" -ArgumentList $startArgs `
++        $powerShellExe = Join-Path $PSHOME 'pwsh.exe'
++        if (-not (Test-Path -LiteralPath $powerShellExe)) {
++            $powerShellExe = Join-Path $PSHOME 'powershell.exe'
++        }
++        $process = Start-Process -FilePath $powerShellExe -ArgumentList $startArgs `
+             -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ErrorAction Stop
+ 
+         if ($process.ExitCode -ne 0) {

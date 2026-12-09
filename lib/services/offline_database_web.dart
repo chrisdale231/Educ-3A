@@ -39,6 +39,24 @@ class OfflineDatabase {
   Future<void> _ensureSchema() async {
     final database = _profile;
     await database.execute('''
+      CREATE TABLE IF NOT EXISTS session_access_cache (
+        owner_user_id TEXT NOT NULL,
+        class_id TEXT NOT NULL,
+        session_number INTEGER NOT NULL CHECK(session_number BETWEEN 1 AND 8),
+        is_locked INTEGER NOT NULL CHECK(is_locked IN (0,1)),
+        revision INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(owner_user_id,class_id,session_number)
+      )
+    ''');
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS session_access_receipt (
+        owner_user_id TEXT PRIMARY KEY,
+        class_id TEXT NOT NULL,
+        synced_at TEXT NOT NULL
+      )
+    ''');
+    await database.execute('''
       CREATE TABLE IF NOT EXISTS app_metadata (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -183,6 +201,57 @@ class OfflineDatabase {
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
     }
+  }
+
+  Future<Map<String, Object?>> readSessionAccess(String userId) async {
+    final receipt = await _profile.query('session_access_receipt',
+        where: 'owner_user_id = ?', whereArgs: <Object?>[userId], limit: 1);
+    if (receipt.isEmpty) return <String, Object?>{};
+    final classId = receipt.first['class_id']! as String;
+    final rows = await _profile.query('session_access_cache',
+        where: 'owner_user_id = ? AND class_id = ?',
+        whereArgs: <Object?>[userId, classId]);
+    return <String, Object?>{
+      'class_id': classId,
+      'synced_at': receipt.first['synced_at'],
+      'rows': rows,
+    };
+  }
+
+  Future<void> cacheSessionAccess(
+      String userId, String classId, List<Map<String, Object?>> rows) async {
+    await _profile.transaction((txn) async {
+      await txn.delete('session_access_cache',
+          where: 'owner_user_id = ?', whereArgs: <Object?>[userId]);
+      for (final row in rows) {
+        await txn.insert('session_access_cache', <String, Object?>{
+          'owner_user_id': userId,
+          'class_id': classId,
+          'session_number': row['session_number'],
+          'is_locked': row['is_locked'] == true ? 1 : 0,
+          'revision': row['revision'] ?? 0,
+          'updated_at':
+              row['updated_at'] ?? DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      await txn.insert(
+          'session_access_receipt',
+          <String, Object?>{
+            'owner_user_id': userId,
+            'class_id': classId,
+            'synced_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  Future<void> clearSessionAccess(String userId) async {
+    await _profile.transaction((txn) async {
+      await txn.delete('session_access_cache',
+          where: 'owner_user_id = ?', whereArgs: <Object?>[userId]);
+      await txn.delete('session_access_receipt',
+          where: 'owner_user_id = ?', whereArgs: <Object?>[userId]);
+    });
   }
 
   Future<void> _addColumnIfMissing(

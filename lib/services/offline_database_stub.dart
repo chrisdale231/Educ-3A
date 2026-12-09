@@ -1,6 +1,11 @@
 import 'dart:typed_data';
 
 class OfflineDatabase {
+  Future<Map<String, Object?>> readSessionAccess(String userId) async =>
+      <String, Object?>{};
+  Future<void> cacheSessionAccess(
+      String userId, String classId, List<Map<String, Object?>> rows) async {}
+  Future<void> clearSessionAccess(String userId) async {}
   Future<bool> open() async => false;
   Future<bool> isInitialized() async => false;
   Future<void> markInitialized() async {}

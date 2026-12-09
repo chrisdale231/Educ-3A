@@ -111,134 +111,168 @@ class _FillOutScreenState extends State<FillOutScreen> {
                     child: SizedBox(
                       width: panelWidth,
                       height: panelHeight,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(42),
-                          image: DecorationImage(
-                            image: AssetImage(
-                              isLight
-                                  ? 'assets/images/fill_out_panel_light.png'
-                                  : 'assets/images/fill_out_panel_dark.png',
+                      child: Stack(
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(42),
+                              image: DecorationImage(
+                                image: AssetImage(
+                                  isLight
+                                      ? 'assets/images/fill_out_panel_light.png'
+                                      : 'assets/images/fill_out_panel_dark.png',
+                                ),
+                                fit: BoxFit.fill,
+                              ),
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 22,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
                             ),
-                            fit: BoxFit.fill,
-                          ),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 22,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: LayoutBuilder(
-                          builder:
-                              (BuildContext context, BoxConstraints bounds) =>
+                            child: LayoutBuilder(
+                              builder: (BuildContext context,
+                                      BoxConstraints bounds) =>
                                   Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              panelWidth * 0.085,
-                              panelHeight * 0.05,
-                              panelWidth * 0.085,
-                              panelHeight * 0.05,
-                            ),
-                            child: FittedBox(
-                              fit: BoxFit.contain,
-                              alignment: Alignment.center,
-                              child: SizedBox(
-                                width: 500,
-                                height: 940,
-                                child: Form(
-                                  key: formKey,
-                                  child: Column(
-                                    children: <Widget>[
-                                      Image.asset(
-                                        'assets/images/fill_out_profile_icon.png',
-                                        width: 100,
-                                        height: 86,
-                                        fit: BoxFit.contain,
-                                        excludeFromSemantics: true,
-                                      ),
-                                      Text(
-                                        'Welcome',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: foreground,
-                                          fontSize: 38,
-                                          height: 1,
-                                          fontWeight: FontWeight.w900,
-                                          shadows: isLight
-                                              ? null
-                                              : const <Shadow>[
-                                                  Shadow(
-                                                      color: Color(0xAA006EFF),
-                                                      blurRadius: 9),
-                                                ],
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        "Let's get to know you.",
-                                        style: TextStyle(
-                                          color: isLight
-                                              ? const Color(0xFF294777)
-                                              : const Color(0xFFD7E6FF),
-                                          fontSize: 20,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 18),
-                                      _StepIndicator(
-                                          foreground: foreground,
-                                          isLight: isLight),
-                                      const SizedBox(height: 24),
-                                      _field('Name',
-                                          'assets/images/Name_male.png', name),
-                                      const SizedBox(height: 14),
-                                      _genderSection(),
-                                      const SizedBox(height: 14),
-                                      _field(
-                                        'Age',
-                                        'assets/images/Age.png',
-                                        age,
-                                        keyboardType: TextInputType.number,
-                                        inputFormatters: <TextInputFormatter>[
-                                          FilteringTextInputFormatter
-                                              .digitsOnly,
+                                padding: EdgeInsets.fromLTRB(
+                                  panelWidth * 0.085,
+                                  panelHeight * 0.05,
+                                  panelWidth * 0.085,
+                                  panelHeight * 0.05,
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.contain,
+                                  alignment: Alignment.center,
+                                  child: SizedBox(
+                                    width: 500,
+                                    height: 940,
+                                    child: Form(
+                                      key: formKey,
+                                      child: Column(
+                                        children: <Widget>[
+                                          Image.asset(
+                                            'assets/images/fill_out_profile_icon.png',
+                                            width: 100,
+                                            height: 86,
+                                            fit: BoxFit.contain,
+                                            excludeFromSemantics: true,
+                                          ),
+                                          Text(
+                                            'Welcome',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: foreground,
+                                              fontSize: 38,
+                                              height: 1,
+                                              fontWeight: FontWeight.w900,
+                                              shadows: isLight
+                                                  ? null
+                                                  : const <Shadow>[
+                                                      Shadow(
+                                                          color:
+                                                              Color(0xAA006EFF),
+                                                          blurRadius: 9),
+                                                    ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            "Let's get to know you.",
+                                            style: TextStyle(
+                                              color: isLight
+                                                  ? const Color(0xFF294777)
+                                                  : const Color(0xFFD7E6FF),
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 18),
+                                          _StepIndicator(
+                                              foreground: foreground,
+                                              isLight: isLight),
+                                          const SizedBox(height: 24),
+                                          _field(
+                                              'Name',
+                                              'assets/images/Name_male.png',
+                                              name),
+                                          const SizedBox(height: 14),
+                                          _genderSection(),
+                                          const SizedBox(height: 14),
+                                          _field(
+                                            'Age',
+                                            'assets/images/Age.png',
+                                            age,
+                                            keyboardType: TextInputType.number,
+                                            inputFormatters: <TextInputFormatter>[
+                                              FilteringTextInputFormatter
+                                                  .digitsOnly,
+                                            ],
+                                            validator: (String? value) {
+                                              final int? number =
+                                                  int.tryParse(value ?? '');
+                                              return number == null ||
+                                                      number < 5 ||
+                                                      number > 100
+                                                  ? 'Enter an age from 5 to 100'
+                                                  : null;
+                                            },
+                                          ),
+                                          const SizedBox(height: 14),
+                                          _field(
+                                            'Grade',
+                                            'assets/images/Grade.png',
+                                            grade,
+                                            keyboardType: TextInputType.number,
+                                            inputFormatters: <TextInputFormatter>[
+                                              FilteringTextInputFormatter
+                                                  .digitsOnly,
+                                            ],
+                                          ),
+                                          const SizedBox(height: 14),
+                                          _field(
+                                              'Section',
+                                              'assets/images/Section.png',
+                                              section),
+                                          const SizedBox(height: 30),
+                                          _NextButton(
+                                            animating: nextAnimating,
+                                            onTap: nextAnimating ? null : next,
+                                          ),
                                         ],
-                                        validator: (String? value) {
-                                          final int? number =
-                                              int.tryParse(value ?? '');
-                                          return number == null ||
-                                                  number < 1 ||
-                                                  number > 120
-                                              ? 'Enter a valid age'
-                                              : null;
-                                        },
                                       ),
-                                      const SizedBox(height: 14),
-                                      _field(
-                                        'Grade',
-                                        'assets/images/Grade.png',
-                                        grade,
-                                        keyboardType: TextInputType.number,
-                                        inputFormatters: <TextInputFormatter>[
-                                          FilteringTextInputFormatter
-                                              .digitsOnly,
-                                        ],
-                                      ),
-                                      const SizedBox(height: 14),
-                                      _field('Section',
-                                          'assets/images/Section.png', section),
-                                      const SizedBox(height: 30),
-                                      _NextButton(
-                                        animating: nextAnimating,
-                                        onTap: nextAnimating ? null : next,
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
+                          Positioned(
+                            top: panelHeight * 0.018,
+                            left: panelWidth * 0.035,
+                            child: Semantics(
+                              button: true,
+                              label: 'Back to login',
+                              excludeSemantics: true,
+                              child: SetupTapAnimation(
+                                onTap: () {
+                                  widget.audio.effect('tap');
+                                  Navigator.of(context).pop();
+                                },
+                                borderRadius: BorderRadius.circular(40),
+                                child: Image.asset(
+                                  isLight
+                                      ? 'assets/images/simulation_back_light.png'
+                                      : 'assets/images/simulation_back_dark.png',
+                                  width: math.min(panelWidth * 0.17, 78),
+                                  height: math.min(panelWidth * 0.17, 78),
+                                  fit: BoxFit.contain,
+                                  excludeFromSemantics: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   );

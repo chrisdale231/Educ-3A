@@ -15,6 +15,47 @@ class SilentAudioService extends AudioService {
 }
 
 void main() {
+  for (final light in [true, false]) {
+    testWidgets(
+        'back button returns to login in ${light ? 'light' : 'dark'} mode',
+        (tester) async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      final state = AppState()..lightMode = light;
+      final audio = SilentAudioService(state);
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => FillOutScreen(state: state, audio: audio),
+                    )),
+                    child: const Text('Log in page'),
+                  ),
+                )),
+      ));
+
+      await tester.tap(find.text('Log in page'));
+      await tester.pumpAndSettle();
+      final asset = light
+          ? 'assets/images/simulation_back_light.png'
+          : 'assets/images/simulation_back_dark.png';
+      final backImage = find.byWidgetPredicate((widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName == asset);
+      expect(backImage, findsOneWidget);
+      expect(tester.getCenter(backImage).dx,
+          lessThan(tester.getCenter(find.text('Welcome')).dx));
+
+      await tester.tap(find.bySemanticsLabel('Back to login'));
+      await tester.pumpAndSettle();
+      expect(find.text('Log in page'), findsOneWidget);
+      expect(find.byType(FillOutScreen), findsNothing);
+    });
+  }
+
   testWidgets(
       'setup accepts learner details and opens sessions after photo setup',
       (tester) async {

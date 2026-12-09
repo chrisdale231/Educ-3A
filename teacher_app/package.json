@@ -1,6 +1,6 @@
 {
   "name": "BeaconTeacher",
-  "version": "0.0.1",
+  "version": "1.0.6",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
@@ -10,7 +10,10 @@
     "start": "react-native start",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "windows": "npx @react-native-community/cli run-windows",
+    "windows": "npx @react-native-community/cli run-windows --release --no-packager",
+    "windows:build": "npx @react-native-community/cli run-windows --release --no-packager --no-deploy",
+    "windows:standalone": "npx @react-native-community/cli run-windows --release --no-packager",
+    "windows:dev": "npx @react-native-community/cli run-windows",
     "test:windows": "jest --config jest.config.windows.js"
   },
   "dependencies": {
@@ -23,6 +26,7 @@
     "react-native": "0.85.3",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-turbo-sqlite": "^0.7.0",
+    "react-native-url-polyfill": "^4.0.0",
     "react-native-windows": "^0.85.0"
   },
   "devDependencies": {

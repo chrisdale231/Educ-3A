@@ -9,29 +9,61 @@ export type DashboardData = {
   }>;
   students: Array<{
     id: string;
+    classId: string;
     name: string;
     className: string;
     completion: number;
+    age?: number;
+    gradeLevel: string;
+    section: string;
+    gender: string;
+    registeredAt: string;
   }>;
   lessons: Array<{
     id: string;
+    classId?: string;
     title: string;
     sessionNumber: number;
     published: boolean;
   }>;
+  sessionAccess: Array<{
+    classId: string;
+    sessionNumber: number;
+    locked: boolean;
+    revision: number;
+    syncStatus: 'synced' | 'pending' | 'error' | 'conflict';
+  }>;
   quizzes: Array<{
     id: string;
+    classId?: string;
     title: string;
+    sessionNumber: number;
+    itemCount?: number;
     passingScore: number;
     published: boolean;
   }>;
   results: Array<{
     id: string;
+    studentId?: string;
+    quizId?: string;
+    classId?: string;
+    sessionNumber?: number;
+    activity?: string;
+    submittedAt?: string;
+    status?: string;
     studentName: string;
     quizTitle: string;
     score: number;
     total: number;
     syncedAt: string;
+  }>;
+  stageCompletions: Array<{
+    id: string;
+    studentId: string;
+    classId: string;
+    sessionNumber: number;
+    stage: string;
+    completedAt: string;
   }>;
 };
 

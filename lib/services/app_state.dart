@@ -34,6 +34,52 @@ class AppState extends ChangeNotifier {
   int multipleChoiceUnlockedLevel = 1;
   int enumerationUnlockedLevel = 1;
   final List<int> _conceptSteps = List<int>.filled(8, 0);
+  static const stages = <String>[
+    'begin',
+    'evoke',
+    'actualize',
+    'conquer',
+    'own'
+  ];
+  final Set<String> _completedStages = <String>{};
+
+  String _stageKey(int session, String stage) =>
+      'session_${session}_${stage}_completed';
+  bool stageCompleted(int session, String stage) =>
+      _completedStages.contains(_stageKey(session, stage));
+  int completedStagesInSession(int session) =>
+      stages.where((stage) => stageCompleted(session, stage)).length;
+  int completedSessionsForStage(String stage) =>
+      List.generate(8, (index) => index + 1)
+          .where((session) => stageCompleted(session, stage))
+          .length;
+  int get completedStageCount => _completedStages.length;
+  int get completedSessions => List.generate(8, (index) => index + 1)
+      .where((session) => completedStagesInSession(session) == stages.length)
+      .length;
+  double get overallProgress => completedStageCount / 40;
+  String get overallPercentLabel => (overallProgress * 100) % 1 == 0
+      ? '${(overallProgress * 100).round()}%'
+      : '${(overallProgress * 100).toStringAsFixed(1)}%';
+  double sessionProgress(int session) => completedStagesInSession(session) / 5;
+  double stageProgress(String stage) => completedSessionsForStage(stage) / 8;
+  int get simulationTasksDone =>
+      completedSessionsForStage('evoke') +
+      completedSessionsForStage('actualize');
+  int get gameChallengesCleared => completedSessionsForStage('conquer');
+
+  Future<void> _loadStageProgress() async {
+    _completedStages.clear();
+    final stagePrefs = await SharedPreferences.getInstance();
+    for (var session = 1; session <= 8; session++) {
+      for (final stage in stages) {
+        final key = _stageKey(session, stage);
+        if (stagePrefs.getBool(key) == true) {
+          _completedStages.add(key);
+        }
+      }
+    }
+  }
 
   bool get isTagalog => languageCode == 'tl';
 
@@ -63,6 +109,7 @@ class AppState extends ChangeNotifier {
           await _saveAllToDatabase();
           await _database.markInitialized();
         }
+        await _loadStageProgress();
         await sync.initialize(databaseReady: true);
         sync.addListener(notifyListeners);
         if (await _prefs.getBool('pendingProfileUpload') == true &&
@@ -70,6 +117,7 @@ class AppState extends ChangeNotifier {
           await _queueProfileMutation();
           await _prefs.remove('pendingProfileUpload');
         }
+        await _queueCompletedStages();
         notifyListeners();
         return;
       }
@@ -80,6 +128,7 @@ class AppState extends ChangeNotifier {
       _databaseReady = false;
     }
     await _loadPreferences();
+    await _loadStageProgress();
     await sync.initialize(databaseReady: false);
     sync.addListener(notifyListeners);
     notifyListeners();
@@ -90,7 +139,8 @@ class AppState extends ChangeNotifier {
     soundOn = await _prefs.getBool('soundOn') ?? true;
     lightMode = await _prefs.getBool('lightMode') ?? true;
     final savedLanguage = await _prefs.getString('languageCode');
-    languageCode = savedLanguage == 'tl' ? 'tl' : 'en';
+    languageCode =
+        savedLanguage == 'tl' || savedLanguage == 'ceb' ? savedLanguage! : 'en';
     learnerName = await _prefs.getString('learnerName') ?? '';
     learnerAge = await _prefs.getInt('learnerAge');
     learnerGradeLevel = await _prefs.getString('learnerGradeLevel') ?? '';
@@ -129,7 +179,10 @@ class AppState extends ChangeNotifier {
     musicOn = databaseBool('musicOn', true);
     soundOn = databaseBool('soundOn', true);
     lightMode = databaseBool('lightMode', true);
-    languageCode = values['languageCode'] == 'tl' ? 'tl' : 'en';
+    final storedLanguage = values['languageCode'];
+    languageCode = storedLanguage == 'tl' || storedLanguage == 'ceb'
+        ? storedLanguage as String
+        : 'en';
     learnerName = values['name']?.toString() ?? '';
     learnerAge = values['age'] as int?;
     learnerGradeLevel = values['grade_level']?.toString() ?? '';
@@ -306,6 +359,7 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     await _saveProfileToCurrentStore();
+    if (_databaseReady) await _queueCompletedStages();
   }
 
   Future<void> saveLearnerSetup({
@@ -323,9 +377,10 @@ class AppState extends ChangeNotifier {
     learnerSection = section.trim();
     learnerGender = gender == 'female' ? 'female' : 'male';
     learnerPhotoBytes = photo;
-    languageCode = language == 'tl' ? 'tl' : 'en';
+    languageCode = language == 'tl' || language == 'ceb' ? language : 'en';
     notifyListeners();
     await _saveProfileToCurrentStore();
+    if (_databaseReady) await _queueCompletedStages();
     if (_databaseReady) {
       await _database.saveSetting('languageCode', languageCode);
     } else {
@@ -364,7 +419,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setLanguage(String value) async {
-    if (value != 'en' && value != 'tl') return;
+    if (value != 'en' && value != 'tl' && value != 'ceb') return;
     languageCode = value;
     notifyListeners();
     if (_databaseReady) {
@@ -398,6 +453,7 @@ class AppState extends ChangeNotifier {
     int score,
     int total, {
     required bool enumeration,
+    int? sessionNumber,
     List<Map<String, Object?>> answers = const <Map<String, Object?>>[],
   }) async {
     if (score > bestQuizScore) bestQuizScore = score;
@@ -426,7 +482,7 @@ class AppState extends ChangeNotifier {
         entityType: 'quiz_attempt',
         entityId: attemptId,
         payload: <String, Object?>{
-          'session_number': level.clamp(1, 8),
+          'session_number': (sessionNumber ?? level).clamp(1, 8),
           'quiz_type': enumeration ? 'enumeration' : 'multiple_choice',
           'score': score,
           'total': total,
@@ -444,7 +500,8 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> recordGame(int score) async {
+  Future<void> recordGame(int score,
+      {int sessionNumber = 1, int? total}) async {
     if (_databaseReady) {
       final attemptId = _uuid.v4();
       await _database.addGameAttempt(attemptId, score);
@@ -452,9 +509,12 @@ class AppState extends ChangeNotifier {
         entityType: 'game_attempt',
         entityId: attemptId,
         payload: <String, Object?>{
-          'session_number': 1,
+          'session_number': sessionNumber,
           'score': score,
-          'completion_percent': score.clamp(0, 100),
+          'total': total,
+          'completion_percent': total == null || total <= 0
+              ? score.clamp(0, 100)
+              : (score * 100 ~/ total).clamp(0, 100),
           'completed_at': DateTime.now().toUtc().toIso8601String(),
         },
       );
@@ -469,7 +529,171 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Records a requested session's OWN attempt without changing the legacy
+  /// multi-level quiz unlock state (whose level numbers have a different use).
+  Future<void> recordSessionQuiz(
+    int sessionNumber,
+    int score,
+    int total,
+    List<Map<String, Object?>> answers,
+  ) async {
+    if (score > bestQuizScore) bestQuizScore = score;
+    notifyListeners();
+    if (_databaseReady) {
+      final attemptId = _uuid.v4();
+      await _database.addQuizAttempt(
+        clientId: attemptId,
+        level: sessionNumber,
+        score: score,
+        total: total,
+        enumeration: false,
+        answers: answers,
+      );
+      await _saveDatabaseProgress();
+      await _queueMutation(
+        entityType: 'quiz_attempt',
+        entityId: attemptId,
+        payload: <String, Object?>{
+          'session_number': sessionNumber,
+          'quiz_type': 'multiple_choice',
+          'score': score,
+          'total': total,
+          'completion_percent': total == 0 ? 0 : score * 100 ~/ total,
+          'answers': answers,
+          'completed_at': DateTime.now().toUtc().toIso8601String(),
+        },
+      );
+    } else {
+      await _prefs.setInt('bestQuizScore', bestQuizScore);
+    }
+  }
+
+  Future<void> recordSimulationTrial(
+      int sessionNumber, String stage, Map<String, Object?> observation) async {
+    final trialId = observation['trial_id']?.toString();
+    if (trialId == null || trialId.isEmpty) {
+      throw ArgumentError('A stable trial ID is required');
+    }
+    await _queueMutation(
+      entityType: 'simulation_attempt',
+      entityId: trialId,
+      payload: <String, Object?>{
+        'session_number': sessionNumber,
+        'stage': stage,
+        'completion_percent': 0,
+        if (observation['evoke_correct_checks'] is int)
+          'score': observation['evoke_correct_checks'],
+        if (observation['evoke_total_checks'] is int)
+          'total': observation['evoke_total_checks'],
+        'observation': observation,
+        'occurred_at': observation['time'],
+      },
+    );
+  }
+
+  /// Upload an achieved learning stage separately from assessment scores.
+  /// The stage record is append-only and the saved marker prevents duplicate
+  /// events when a learner revisits a completed screen.
+  Future<void> recordStageCompletion(int sessionNumber, String stage) async {
+    RangeError.checkValueInInterval(sessionNumber, 1, 8, 'sessionNumber');
+    if (!stages.contains(stage)) throw ArgumentError.value(stage, 'stage');
+    final key = _stageKey(sessionNumber, stage);
+    final stagePrefs = await SharedPreferences.getInstance();
+    await stagePrefs.setBool(key, true);
+    if (_completedStages.add(key)) notifyListeners();
+    if (!_databaseReady) return;
+    final marker = '${key}_completion_queued';
+    if (await _prefs.getBool(marker) == true) return;
+    final eventIdKey = '${key}_event_id';
+    var eventId = await _prefs.getString(eventIdKey);
+    if (eventId == null) {
+      eventId = _uuid.v4();
+      await _prefs.setString(eventIdKey, eventId);
+    }
+    await _queueMutation(
+      entityType: 'concept_progress',
+      entityId: eventId,
+      payload: <String, Object?>{
+        'session_number': sessionNumber,
+        'stage': stage,
+        'completion_percent': 100,
+        'completed_at': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+    await _prefs.setBool(marker, true);
+  }
+
+  Future<void> _queueCompletedStages() async {
+    if (!hasLearnerProfile) return;
+    final stagePrefs = await SharedPreferences.getInstance();
+    for (var session = 1; session <= 8; session++) {
+      for (final stage in const [
+        'begin',
+        'evoke',
+        'actualize',
+        'conquer',
+        'own'
+      ]) {
+        if (stagePrefs.getBool('session_${session}_${stage}_completed') ==
+            true) {
+          await recordStageCompletion(session, stage);
+        }
+      }
+    }
+  }
+
   Future<void> resetProgress() async {
+    final stagePrefs = await SharedPreferences.getInstance();
+    for (final session in const [2, 4, 5, 6]) {
+      await _queueMutation(
+        entityType: 'concept_progress',
+        entityId: _uuid.v4(),
+        payload: <String, Object?>{
+          'session_number': session,
+          'stage': 'reset',
+          'completion_percent': 0,
+          'completed_at': DateTime.now().toUtc().toIso8601String(),
+        },
+      );
+      for (final stage in const [
+        'begin',
+        'evoke',
+        'actualize',
+        'conquer',
+        'own'
+      ]) {
+        _completedStages.remove(_stageKey(session, stage));
+        await stagePrefs.remove('session_${session}_${stage}_completed');
+        await _prefs.remove('session_${session}_${stage}_completion_queued');
+        await _prefs.remove('session_${session}_${stage}_completed_event_id');
+      }
+      await stagePrefs.remove('session_${session}_begin_page');
+      await stagePrefs.remove('session_${session}_evoke_trials');
+      await stagePrefs.remove('session_${session}_actualize_trials');
+      if (session == 2) {
+        await stagePrefs.remove('session_2_actualize_step');
+      }
+      await stagePrefs.remove('session_${session}_own_selected_set');
+      for (final kind in const ['game', 'own']) {
+        for (var set = 0; set < 5; set++) {
+          await stagePrefs
+              .remove('session_${session}_${kind}_set${set}_answers');
+          await stagePrefs
+              .remove('session_${session}_${kind}_set${set}_recorded');
+          await stagePrefs.remove('session_${session}_${kind}_set${set}_score');
+        }
+      }
+    }
+    for (final field in const [
+      'task',
+      'hypothesis',
+      'dependent',
+      'controls',
+      'procedure',
+      'evaluation'
+    ]) {
+      await stagePrefs.remove('session_6_actualize_$field');
+    }
     bestGameScore = 0;
     bestQuizScore = 0;
     multipleChoiceUnlockedLevel = 1;

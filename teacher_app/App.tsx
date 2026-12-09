@@ -1,71 +1,124 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   SafeAreaView,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  useWindowDimensions,
-  View,
 } from 'react-native';
 import { backendConfigured } from './src/config';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  getLastSuccessfulSync,
+  getTeacherCacheOwner,
+  getTeacherSchemaVersion,
   loadDashboard,
   openTeacherDatabase,
   outboxCount,
   setPublished,
-  teacherDatabaseFile,
+  setSessionAccess,
 } from './src/data/database';
 import { supabase } from './src/services/supabase';
+import type { User } from '@supabase/supabase-js';
 import { syncTeacherChanges } from './src/services/sync';
 import type { DashboardData } from './src/types';
+import { TeacherInterface } from './src/ui/TeacherInterface';
 
-const navItems = [
-  'Overview',
-  'Classes',
-  'Lessons / Sessions',
-  'Quizzes',
-  'Results',
-  'Progress',
-  'Reports',
-  'Settings',
-] as const;
-type Page = (typeof navItems)[number];
 const emptyData: DashboardData = {
   classes: [],
   students: [],
   lessons: [],
+  sessionAccess: [],
   quizzes: [],
   results: [],
+  stageCompletions: [],
 };
+const verifiedTeacherKey = 'beacon_verified_teacher_v1';
+type VerifiedTeacher = {id: string; email: string; name: string};
 
-function App(): React.JSX.Element {
-  const { width } = useWindowDimensions();
-  const compact = width < 850;
-  const [page, setPage] = useState<Page>('Overview');
-  const [data, setData] = useState(emptyData);
+export default function App(): React.JSX.Element {
+  const [data, setData] = useState<DashboardData>(emptyData);
   const [busy, setBusy] = useState(true);
   const [pending, setPending] = useState(0);
   const [message, setMessage] = useState('Opening offline database…');
   const [signedInEmail, setSignedInEmail] = useState<string>();
+  const [teacherName, setTeacherName] = useState<string>();
+  const [schemaVersion, setSchemaVersion] = useState<number>();
+  const [syncing, setSyncing] = useState(false);
+  const [autoSync, setAutoSync] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>();
+  const syncRunning = useRef(false);
+  const authGeneration = useRef(0);
+
   const refresh = useCallback(async () => {
     setData(await loadDashboard());
     setPending(await outboxCount());
   }, []);
+
   useEffect(() => {
     const initialize = async () => {
       try {
         await openTeacherDatabase();
-        await refresh();
-        const session = await supabase?.auth.getSession();
-        setSignedInEmail(session?.data.session?.user.email);
+        setSchemaVersion(await getTeacherSchemaVersion());
+        setAutoSync((await AsyncStorage.getItem('teacher_auto_sync')) !== 'false');
+        let sessionEmail: string | undefined;
+        let restoreError: string | undefined;
+        let roleRejected = false;
+        try {
+          const session = await supabase?.auth.getSession();
+          const user = session?.data.session?.user;
+          if (user) {
+            const profile = await supabase!.from('profiles')
+              .select('role,display_name').eq('id', user.id).single();
+            const cacheOwner = await getTeacherCacheOwner();
+            if (profile.error && cacheOwner !== user.id) {
+              restoreError = `Could not verify teacher account: ${profile.error.message}`;
+            } else if (profile.data && profile.data.role !== 'teacher') {
+              restoreError = 'A teacher account is required.';
+              roleRejected = true;
+            } else if (profile.error?.code === 'PGRST116') {
+              restoreError = 'Teacher profile is missing. Apply the registration migration.';
+              roleRejected = true;
+            } else if (cacheOwner && cacheOwner !== user.id) {
+              restoreError = 'This installation has another teacher’s offline cache.';
+            } else {
+              sessionEmail = user.email;
+              setTeacherName(profile.data?.display_name || user.email);
+              if (cacheOwner === user.id) {
+                await refresh();
+                setLastSyncedAt(await getLastSuccessfulSync());
+              }
+            }
+          }
+        } catch (error) {
+          sessionEmail = undefined;
+          restoreError = `Could not restore teacher login: ${String(error)}`;
+        }
+        if (!sessionEmail && !roleRejected) {
+          const cachedIdentity = await AsyncStorage.getItem(verifiedTeacherKey);
+          const cacheOwner = await getTeacherCacheOwner();
+          if (cachedIdentity && cacheOwner) {
+            try {
+              const identity = JSON.parse(cachedIdentity) as VerifiedTeacher;
+              if (identity.id === cacheOwner && identity.email) {
+                sessionEmail = identity.email;
+                setTeacherName(identity.name);
+                await refresh();
+                setLastSyncedAt(await getLastSuccessfulSync());
+                restoreError = 'Offline SQLite cache ready. Online sign-in may be required before the next sync.';
+              }
+            } catch (_) {
+              // Ignore a damaged local marker; never use it for server authorization.
+            }
+          }
+        }
+        setSignedInEmail(sessionEmail);
         setMessage(
-          backendConfigured
-            ? 'Saved locally'
-            : 'Offline demo • Supabase not configured',
+          restoreError ?? (backendConfigured && sessionEmail
+            ? 'Online account ready to sync'
+            : backendConfigured
+            ? 'Teacher sign-in required before showing learner data'
+            : 'Offline demo • Supabase not configured'),
         );
       } catch (error) {
         setMessage(`Database error: ${String(error)}`);
@@ -75,560 +128,284 @@ function App(): React.JSX.Element {
     };
     initialize().catch(error => setMessage(`Database error: ${String(error)}`));
   }, [refresh]);
+
   const sync = useCallback(async () => {
-    setMessage('Syncing…');
-    const result = await syncTeacherChanges();
-    await refresh();
-    setMessage(result.error ?? `${result.synced} change(s) synced`);
-  }, [refresh]);
+    if (!signedInEmail) {
+      setMessage('Offline cache; sign in as a teacher to sync online data');
+      return;
+    }
+    if (syncRunning.current) return;
+    syncRunning.current = true;
+    const generation = authGeneration.current;
+    setSyncing(true);
+    setMessage('Connecting to BEACON online data...');
+    try {
+      const result = await syncTeacherChanges();
+      if (generation !== authGeneration.current) return;
+      await refresh();
+      const dashboard = await loadDashboard();
+      setLastSyncedAt(await getLastSuccessfulSync());
+      setMessage(
+        result.error ??
+          (dashboard.classes.length === 0
+            ? 'Signed in, but no classes are assigned. Create a class before adding learners.'
+            : dashboard.students.length === 0
+            ? 'No learners are enrolled yet. Add a learner ID from the student app.'
+            : `Online; ${result.synced} change(s) uploaded; cache updated`),
+      );
+    } catch (error) {
+      setMessage(`Offline cache; ${String(error)}`);
+    } finally {
+      syncRunning.current = false;
+      setSyncing(false);
+    }
+  }, [refresh, signedInEmail]);
+
   useEffect(() => {
-    if (!signedInEmail || !backendConfigured) return;
+    if (!signedInEmail || !backendConfigured || !autoSync) return;
     sync().catch(error => setMessage(`Sync error: ${String(error)}`));
-  }, [signedInEmail, sync]);
+  }, [signedInEmail, sync, autoSync]);
   useEffect(() => {
+    if (!autoSync) return;
     const timer = setInterval(() => {
-      if (backendConfigured) {
+      if (backendConfigured && signedInEmail) {
         sync().catch(error => setMessage(`Sync error: ${String(error)}`));
       }
     }, 30000);
     return () => clearInterval(timer);
-  }, [sync]);
+  }, [signedInEmail, sync, autoSync]);
+
+  const changeAutoSync = async (enabled: boolean) => {
+    await AsyncStorage.setItem('teacher_auto_sync', String(enabled));
+    setAutoSync(enabled);
+  };
+
   const togglePublished = async (
     kind: 'lessons' | 'quizzes',
     id: string,
     value: boolean,
   ) => {
+    if (!signedInEmail) throw new Error('Teacher sign-in required.');
     await setPublished(kind, id, value);
     await refresh();
     setMessage('Saved locally • pending sync');
   };
+
+  const changeSessionAccess = async (
+    classId: string,
+    sessionNumbers: number[],
+    locked: boolean,
+  ) => {
+    try {
+      if (!signedInEmail) throw new Error('Teacher sign-in required.');
+      await setSessionAccess(classId, sessionNumbers, locked);
+      await refresh();
+      setMessage('Saved locally • pending sync');
+      if (signedInEmail) {
+        await sync();
+      }
+    } catch (error) {
+      setMessage(`Session access was not saved: ${String(error)}`);
+    }
+  };
+
+  const completeTeacherSignIn = async (user: User): Promise<string | undefined> => {
+    if (!supabase) return 'Supabase is not configured.';
+    if (!user.email) return 'A verified teacher email address is required.';
+    const profile = await supabase.from('profiles').select('role,display_name').eq('id', user.id).single();
+    if (profile.error || profile.data?.role !== 'teacher') {
+      await supabase.auth.signOut();
+      return profile.error?.code === 'PGRST116' || !profile.error
+        ? 'Teacher profile is missing. Apply the teacher self-registration database migration, then sign in again.'
+        : `Could not verify teacher role: ${profile.error.message}`;
+    }
+    const owner = await getTeacherCacheOwner();
+    if (owner && owner !== user.id) {
+      await supabase.auth.signOut();
+      return 'This installation has another teacher’s offline cache. Sign in with the original teacher account to preserve its records.';
+    }
+    authGeneration.current += 1;
+    setSignedInEmail(user.email);
+    setTeacherName(profile.data.display_name || user.email);
+    await AsyncStorage.setItem(verifiedTeacherKey, JSON.stringify({
+      id: user.id,
+      email: user.email,
+      name: profile.data.display_name || user.email,
+    } satisfies VerifiedTeacher));
+    if (owner === user.id) {
+      await refresh();
+      setLastSyncedAt(await getLastSuccessfulSync());
+    } else {
+      setData(emptyData);
+      setPending(0);
+      setLastSyncedAt(undefined);
+    }
+    return undefined;
+  };
+
+  const signIn = async (
+    email: string,
+    password: string,
+  ): Promise<string | undefined> => {
+    if (!supabase) {
+      return 'Offline mode: configure the Supabase URL and anon key in src/config.ts.';
+    }
+    const response = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (response.error) {
+      if (response.error.code === 'invalid_credentials') {
+        return 'Invalid email or password. Create a BEACON account first if you have not registered.';
+      }
+      return response.error.message;
+    }
+    return completeTeacherSignIn(response.data.user);
+  };
+  const register = async (name: string, email: string, password: string): Promise<{error?: string; message?: string}> => {
+    if (!supabase) return {error: 'Supabase is not configured. Account registration requires an internet connection.'};
+    const displayName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+    if (displayName.length < 2 || displayName.length > 80) return {error: 'Enter a name between 2 and 80 characters.'};
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return {error: 'Enter a valid email address.'};
+    if (password.length < 8) return {error: 'Use a password with at least 8 characters.'};
+    const readiness = await supabase.rpc('teacher_registration_ready');
+    if (readiness.error || readiness.data !== true) {
+      return {error: 'Teacher account registration is not ready on the server. Apply the teacher self-registration migration while online.'};
+    }
+    const response = await supabase.auth.signUp({
+      email: normalizedEmail,
+      password,
+      options: {data: {display_name: displayName}},
+    });
+    if (response.error) return {error: response.error.message};
+    if (response.data.session?.user) {
+      const error = await completeTeacherSignIn(response.data.session.user);
+      if (error) return {error};
+      const message = 'Teacher account created. Your dashboard will sync automatically when online.';
+      setMessage(message);
+      return {message};
+    }
+    const message = 'Account created. Confirm your email using the message from Supabase, then sign in. The dashboard will sync when online.';
+    setMessage(message);
+    return {message};
+  };
+  const finishSignOut = async () => {
+    authGeneration.current += 1;
+    try {
+      const response = await supabase?.auth.signOut();
+      if (response?.error) throw response.error;
+    } catch (error) {
+      setMessage(`Sign out failed: ${String(error)}`);
+      return;
+    }
+    setSignedInEmail(undefined);
+    setTeacherName(undefined);
+    await AsyncStorage.removeItem(verifiedTeacherKey);
+    setData(emptyData);
+    setPending(0);
+    setLastSyncedAt(undefined);
+  };
+  const signOut = async () => {
+    if (pending === 0) return finishSignOut();
+    await new Promise<void>(resolve => Alert.alert(
+      'Unsynced changes',
+      `${pending} change(s) are saved locally and will remain queued after signing out. Sign out now?`,
+      [
+        {text: 'Stay signed in', style: 'cancel', onPress: () => resolve()},
+        {text: 'Sign out', style: 'destructive', onPress: () => {
+          finishSignOut().finally(resolve);
+        }},
+      ],
+    ));
+  };
+  const updateTeacherName = async (name: string): Promise<string | undefined> => {
+    const trimmed = name.trim();
+    if (trimmed.length < 2 || trimmed.length > 80) return 'Enter a name between 2 and 80 characters.';
+    const session = await supabase?.auth.getSession();
+    const user = session?.data.session?.user;
+    if (!user || !signedInEmail) return 'Teacher sign-in is required.';
+    const response = await supabase!.from('profiles').update({
+      display_name: trimmed, updated_at: new Date().toISOString(),
+    }).eq('id', user.id);
+    if (response.error) return response.error.message;
+    setTeacherName(trimmed);
+    return undefined;
+  };
+
+  const enrollLearner = async (
+    learnerId: string, classId: string,
+  ): Promise<string | undefined> => {
+    if (!signedInEmail || !supabase) return 'Teacher sign-in is required.';
+    const id = learnerId.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return 'Enter the Learner ID shown in the student app Sync Data screen.';
+    }
+    if (!data.classes.some(item => item.id === classId)) return 'Choose one of your classes.';
+    const response = await supabase.rpc('teacher_enroll_learner', {
+      p_student_id: id, p_class_id: classId,
+    });
+    if (response.error) return response.error.message;
+    await sync();
+    return undefined;
+  };
+
+  const createClass = async (
+    name: string, grade: string, schoolYear: string,
+  ): Promise<string | undefined> => {
+    if (!signedInEmail || !supabase) return 'Teacher sign-in is required.';
+    if (name.trim().length < 3 || !grade.trim() ||
+        !/^\d{4}-\d{4}$/.test(schoolYear.trim())) {
+      return 'Enter a class name, grade, and school year (YYYY-YYYY).';
+    }
+    const response = await supabase.rpc('teacher_create_class', {
+      p_name: name.trim(), p_grade_level: grade.trim(),
+      p_school_year: schoolYear.trim(),
+    });
+    if (response.error) return response.error.message;
+    await sync();
+    return undefined;
+  };
+
   if (busy)
     return (
       <SafeAreaView style={styles.loading}>
-        <ActivityIndicator size="large" color="#16b8d8" />
-        <Text style={styles.muted}>{message}</Text>
+        <ActivityIndicator size="large" color="#009FE8" />
+        <Text style={styles.loadingText}>{message}</Text>
       </SafeAreaView>
     );
   return (
-    <SafeAreaView style={styles.app}>
-      <View style={[styles.shell, compact && styles.shellCompact]}>
-        <View style={[styles.sidebar, compact && styles.sidebarCompact]}>
-          <View>
-            <Text style={styles.brand}>BEACON</Text>
-            <Text style={styles.brandSub}>Teacher workspace</Text>
-          </View>
-          <ScrollView
-            horizontal={compact}
-            contentContainerStyle={compact ? styles.navCompact : undefined}
-          >
-            {navItems.map(item => (
-              <Pressable
-                key={item}
-                accessibilityRole="button"
-                accessibilityState={{ selected: page === item }}
-                onPress={() => setPage(item)}
-                style={[styles.navItem, page === item && styles.navSelected]}
-              >
-                <Text
-                  style={[
-                    styles.navText,
-                    page === item && styles.navTextSelected,
-                  ]}
-                >
-                  {item}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          {!compact && (
-            <Text style={styles.databaseHint}>
-              Offline file{`\n`}
-              {teacherDatabaseFile}
-            </Text>
-          )}
-        </View>
-        <View style={styles.main}>
-          <View style={styles.topbar}>
-            <View>
-              <Text style={styles.heading}>{page}</Text>
-              <Text style={styles.muted}>{message}</Text>
-            </View>
-            <View style={styles.topActions}>
-              <Text style={styles.pending}>
-                {pending === 0 ? '✓ Synced/local' : `${pending} pending`}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={sync}
-                style={styles.primaryButton}
-              >
-                <Text style={styles.primaryButtonText}>Sync now</Text>
-              </Pressable>
-              <AccountButton
-                email={signedInEmail}
-                onSignedIn={setSignedInEmail}
-              />
-            </View>
-          </View>
-          <ScrollView contentContainerStyle={styles.content}>
-            <PageContent
-              page={page}
-              data={data}
-              onTogglePublished={togglePublished}
-            />
-          </ScrollView>
-        </View>
-      </View>
-    </SafeAreaView>
-  );
-}
-
-function AccountButton({
-  email,
-  onSignedIn,
-}: {
-  email?: string;
-  onSignedIn: (email?: string) => void;
-}) {
-  const [show, setShow] = useState(false);
-  const [inputEmail, setInputEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const submit = async () => {
-    if (!supabase)
-      return Alert.alert(
-        'Offline mode',
-        'Set the Supabase URL and anon key in src/config.ts. Never use a service-role key in this app.',
-      );
-    const response = await supabase.auth.signInWithPassword({
-      email: inputEmail.trim(),
-      password,
-    });
-    if (response.error)
-      return Alert.alert('Sign-in failed', response.error.message);
-    onSignedIn(response.data.user.email);
-    setShow(false);
-  };
-  if (email)
-    return (
-      <Pressable
-        style={styles.accountButton}
-        onPress={async () => {
-          await supabase?.auth.signOut();
-          onSignedIn(undefined);
-        }}
-      >
-        <Text style={styles.accountText}>{email} • Sign out</Text>
-      </Pressable>
-    );
-  return (
-    <View>
-      <Pressable
-        style={styles.accountButton}
-        onPress={() => setShow(value => !value)}
-      >
-        <Text style={styles.accountText}>Teacher sign in</Text>
-      </Pressable>
-      {show && (
-        <View style={styles.signInPanel}>
-          <TextInput
-            accessibilityLabel="Teacher email"
-            placeholder="Teacher email"
-            value={inputEmail}
-            onChangeText={setInputEmail}
-            style={styles.input}
-          />
-          <TextInput
-            accessibilityLabel="Password"
-            placeholder="Password"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-            style={styles.input}
-          />
-          <Pressable onPress={submit} style={styles.primaryButton}>
-            <Text style={styles.primaryButtonText}>Sign in</Text>
-          </Pressable>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function PageContent({
-  page,
-  data,
-  onTogglePublished,
-}: {
-  page: Page;
-  data: DashboardData;
-  onTogglePublished: (
-    kind: 'lessons' | 'quizzes',
-    id: string,
-    value: boolean,
-  ) => Promise<void>;
-}) {
-  const average = useMemo(
-    () =>
-      data.students.length
-        ? Math.round(
-            data.students.reduce((sum, item) => sum + item.completion, 0) /
-              data.students.length,
-          )
-        : 0,
-    [data.students],
-  );
-  if (page === 'Overview')
-    return (
-      <>
-        <View style={styles.metricRow}>
-          <Metric label="Classes" value={data.classes.length} />
-          <Metric label="Students" value={data.students.length} />
-          <Metric
-            label="Published lessons"
-            value={data.lessons.filter(x => x.published).length}
-          />
-          <Metric label="Average progress" value={`${average}%`} />
-        </View>
-        <Section title="Recent synced submissions">
-          <ResultTable results={data.results} />
-        </Section>
-        <SampleNotice />
-      </>
-    );
-  if (page === 'Classes')
-    return (
-      <Section title="Classes and students">
-        {data.classes.map(item => (
-          <Card
-            key={item.id}
-            title={item.name}
-            detail={`Grade ${item.gradeLevel} • ${item.studentCount} student(s)`}
-          />
-        ))}
-        {data.students.map(item => (
-          <Card
-            key={item.id}
-            title={item.name}
-            detail={`${item.className} • ${item.completion}% complete`}
-          />
-        ))}
-      </Section>
-    );
-  if (page === 'Lessons / Sessions')
-    return (
-      <Section title="Lesson and session management">
-        {data.lessons.map(item => (
-          <ManageCard
-            key={item.id}
-            title={`Session ${item.sessionNumber}: ${item.title}`}
-            published={item.published}
-            onToggle={() =>
-              onTogglePublished('lessons', item.id, !item.published)
-            }
-          />
-        ))}
-      </Section>
-    );
-  if (page === 'Quizzes')
-    return (
-      <Section title="Quiz management">
-        {data.quizzes.map(item => (
-          <ManageCard
-            key={item.id}
-            title={item.title}
-            detail={`Pass: ${item.passingScore}/10`}
-            published={item.published}
-            onToggle={() =>
-              onTogglePublished('quizzes', item.id, !item.published)
-            }
-          />
-        ))}
-      </Section>
-    );
-  if (page === 'Results')
-    return (
-      <Section title="Submitted results">
-        <Text style={styles.muted}>
-          A student submission appears here only after that student's device
-          successfully syncs.
-        </Text>
-        <ResultTable results={data.results} />
-      </Section>
-    );
-  if (page === 'Progress')
-    return (
-      <Section title="Student progress">
-        {data.students.map(item => (
-          <View key={item.id} style={styles.progressRow}>
-            <Text style={styles.cardTitle}>{item.name}</Text>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${item.completion}%` }]} />
-            </View>
-            <Text>{item.completion}%</Text>
-          </View>
-        ))}
-      </Section>
-    );
-  if (page === 'Reports')
-    return (
-      <Section title="Basic class report">
-        <Text style={styles.reportBig}>{average}%</Text>
-        <Text style={styles.muted}>
-          Average completion across locally available students
-        </Text>
-        <Text style={styles.body}>
-          Published lessons: {data.lessons.filter(x => x.published).length} /{' '}
-          {data.lessons.length}
-        </Text>
-        <Text style={styles.body}>
-          Synced submissions: {data.results.length}
-        </Text>
-      </Section>
-    );
-  return (
-    <Section title="Settings">
-      <Text style={styles.body}>Local database: {teacherDatabaseFile}</Text>
-      <Text style={styles.body}>
-        Backend:{' '}
-        {backendConfigured
-          ? 'Configured with public anon key'
-          : 'Not configured — offline demo mode'}
-      </Text>
-      <Text style={styles.muted}>
-        Never add the Supabase service-role key to this client.
-      </Text>
-    </Section>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <View style={styles.metric}>
-      <Text style={styles.metricValue}>{value}</Text>
-      <Text style={styles.muted}>{label}</Text>
-    </View>
-  );
-}
-function Section({
-  title,
-  children,
-}: React.PropsWithChildren<{ title: string }>) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
-    </View>
-  );
-}
-function Card({ title, detail }: { title: string; detail: string }) {
-  return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle}>{title}</Text>
-      <Text style={styles.muted}>{detail}</Text>
-    </View>
-  );
-}
-function ManageCard({
-  title,
-  detail,
-  published,
-  onToggle,
-}: {
-  title: string;
-  detail?: string;
-  published: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <View style={styles.manageCard}>
-      <View>
-        <Text style={styles.cardTitle}>{title}</Text>
-        {detail && <Text style={styles.muted}>{detail}</Text>}
-      </View>
-      <Pressable
-        accessibilityRole="switch"
-        accessibilityState={{ checked: published }}
-        onPress={onToggle}
-        style={[styles.publishButton, published && styles.published]}
-      >
-        <Text style={published ? styles.primaryButtonText : styles.cardTitle}>
-          {published ? 'Published' : 'Draft'}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-function ResultTable({ results }: { results: DashboardData['results'] }) {
-  return results.length === 0 ? (
-    <Text style={styles.empty}>No synced submissions yet.</Text>
-  ) : (
-    <View>
-      {results.map(item => (
-        <Card
-          key={item.id}
-          title={`${item.studentName} — ${item.score}/${item.total}`}
-          detail={`${item.quizTitle} • synced ${item.syncedAt}`}
-        />
-      ))}
-    </View>
-  );
-}
-function SampleNotice() {
-  return (
-    <Text style={styles.sample}>
-      SAMPLE CONTENT: Replace the seeded class, learner, lessons, and quizzes
-      with approved school content.
-    </Text>
+    <TeacherInterface
+      data={data}
+      message={message}
+      pending={pending}
+      syncing={syncing}
+      autoSync={autoSync}
+      onChangeAutoSync={changeAutoSync}
+      lastSyncedAt={lastSyncedAt}
+      signedInEmail={signedInEmail}
+      teacherName={teacherName}
+      schemaVersion={schemaVersion}
+      onUpdateTeacherName={updateTeacherName}
+      onSync={sync}
+      onEnrollLearner={enrollLearner}
+      onCreateClass={createClass}
+      onSignIn={signIn}
+      onRegister={register}
+      onSignOut={signOut}
+      onTogglePublished={togglePublished}
+      onChangeSessionAccess={changeSessionAccess}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  app: { flex: 1, backgroundColor: '#eaf7fb' },
-  shell: { flex: 1, flexDirection: 'row' },
-  shellCompact: { flexDirection: 'column' },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  sidebar: { width: 245, backgroundColor: '#072943', padding: 24, gap: 28 },
-  sidebarCompact: { width: '100%', padding: 12, gap: 8 },
-  brand: {
-    color: '#66e1ee',
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: 3,
-  },
-  brandSub: { color: '#b8d8e6' },
-  navCompact: { gap: 8 },
-  navItem: {
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    marginBottom: 4,
-  },
-  navSelected: { backgroundColor: '#0e7893' },
-  navText: { color: '#cbe3ed', fontWeight: '600' },
-  navTextSelected: { color: 'white' },
-  databaseHint: { marginTop: 'auto', fontSize: 11, color: '#81a9ba' },
-  main: { flex: 1 },
-  topbar: {
-    zIndex: 5,
-    minHeight: 90,
-    paddingHorizontal: 28,
-    paddingVertical: 16,
-    backgroundColor: 'white',
-    borderBottomWidth: 1,
-    borderColor: '#cae6ef',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 16,
-  },
-  heading: { fontSize: 28, fontWeight: '800', color: '#08233f' },
-  topActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-  },
-  pending: { fontWeight: '700', color: '#8a5b00' },
-  primaryButton: {
-    backgroundColor: '#087f9d',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 9,
-    alignItems: 'center',
-  },
-  primaryButtonText: { color: 'white', fontWeight: '800' },
-  accountButton: {
-    borderWidth: 1,
-    borderColor: '#0e7893',
-    padding: 9,
-    borderRadius: 9,
-    backgroundColor: 'white',
-  },
-  accountText: { color: '#075d76', fontWeight: '700' },
-  signInPanel: {
-    position: 'absolute',
-    right: 0,
-    top: 48,
-    width: 280,
-    backgroundColor: 'white',
-    padding: 14,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    gap: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#9fcbd7',
-    borderRadius: 8,
-    padding: 10,
-  },
-  content: { padding: 28, gap: 18 },
-  metricRow: { flexDirection: 'row', gap: 14, flexWrap: 'wrap' },
-  metric: {
-    minWidth: 170,
-    flexGrow: 1,
-    backgroundColor: 'white',
-    borderWidth: 1,
-    borderColor: '#b9e4ed',
-    borderRadius: 14,
-    padding: 20,
-  },
-  metricValue: { fontSize: 32, fontWeight: '900', color: '#087f9d' },
-  muted: { color: '#547080', marginTop: 4 },
-  section: {
-    backgroundColor: 'white',
-    padding: 22,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#b9e4ed',
-    gap: 12,
-  },
-  sectionTitle: { fontSize: 21, fontWeight: '800', color: '#08233f' },
-  card: { borderBottomWidth: 1, borderColor: '#dfedf2', paddingVertical: 12 },
-  cardTitle: { fontWeight: '800', fontSize: 16, color: '#102b45' },
-  manageCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#c7e5ed',
-    borderRadius: 12,
-    gap: 12,
-  },
-  publishButton: {
-    minWidth: 100,
-    padding: 10,
-    alignItems: 'center',
-    borderRadius: 9,
-    backgroundColor: '#e6f3f6',
-  },
-  published: { backgroundColor: '#087f9d' },
-  empty: { padding: 20, textAlign: 'center', color: '#547080' },
-  sample: {
-    color: '#805600',
-    backgroundColor: '#fff5cf',
-    padding: 14,
-    borderRadius: 10,
-  },
-  progressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-  },
-  track: {
-    height: 12,
-    backgroundColor: '#d7e8ee',
-    borderRadius: 6,
+  loading: {
     flex: 1,
-    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: '#F0F9FD',
   },
-  fill: { height: '100%', backgroundColor: '#15b8cf' },
-  reportBig: { fontSize: 64, fontWeight: '900', color: '#087f9d' },
-  body: { fontSize: 16, color: '#203f55' },
+  loadingText: { fontFamily: 'Segoe UI', color: '#64748B' },
 });
-export default App;

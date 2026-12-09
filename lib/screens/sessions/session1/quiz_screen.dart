@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/app_state.dart';
 import '../../../services/audio_service.dart';
+import '../../../widgets/session_stage_progress.dart';
 
 class QuizItem {
   const QuizItem(this.prompt, this.choices, this.answer);
@@ -10,388 +11,261 @@ class QuizItem {
   final int answer;
 }
 
-const quizSets = <List<QuizItem>>[
-  [
+const ownQuizByLanguage = <String, List<QuizItem>>{
+  'en': [
     QuizItem(
-        'What is mass?',
-        [
-          'The amount of matter inside an object',
-          'The space an object takes up',
-          'The speed of an object in water',
-          'The shape of a fluid container'
-        ],
-        0),
-    QuizItem('What unit do we use to measure volume?',
-        ['Gram (g)', 'Liter (L)', 'Newton (N)', 'Meter (m)'], 1),
+      'Which instrument is commonly used to measure the mass of an object?',
+      [
+        'Graduated cylinder',
+        'Balance or weighing scale',
+        'Thermometer',
+        'Ruler'
+      ],
+      1,
+    ),
     QuizItem(
-        'What is density?',
-        [
-          'How fast an object sinks',
-          'How much mass is packed into a certain volume',
-          'The weight of water in a tank',
-          'The temperature of a liquid'
-        ],
-        1),
+      'Which term refers to the space occupied by an object?',
+      ['Mass', 'Buoyant force', 'Volume', 'Density'],
+      2,
+    ),
     QuizItem(
-        'What is buoyancy (buoyant force)?',
-        [
-          'The downward pull of gravity',
-          'The net upward force exerted by a fluid on an object',
-          'The mass of an object in air',
-          'The pressure at the bottom of a container'
-        ],
-        1),
+      'Which unit is most suitable for measuring the volume of water in a small container?',
+      ['Gram (g)', 'Kilogram (kg)', 'Newton (N)', 'Milliliter (mL)'],
+      3,
+    ),
     QuizItem(
-        'An object has a lower density than water. What will happen?',
-        [
-          'It will sink to the bottom',
-          'It will float at the surface',
-          'It will remain suspended in the middle',
-          'It will disappear completely'
-        ],
-        1),
+      'Which statement best describes density?',
+      [
+        'The amount of mass in a given volume',
+        'The space occupied by an object',
+        'The upward force exerted by a fluid',
+        'The total amount of matter regardless of volume',
+      ],
+      0,
+    ),
     QuizItem(
-        'An object has a higher density than water. What will happen?',
-        [
-          'It will float at the surface',
-          'It will sink to the bottom',
-          'It will remain suspended in the middle',
-          'It will fly upward into the air'
-        ],
-        1),
+      'What happens to fluid pressure as the depth of a liquid increases?',
+      [
+        'It decreases.',
+        'It remains constant.',
+        'It increases.',
+        'It disappears.'
+      ],
+      2,
+    ),
     QuizItem(
-        'An object has the same density as the liquid. What will it do?',
-        [
-          'Sink rapidly',
-          'Pop out of the water',
-          'Remain suspended at its depth',
-          'Change color'
-        ],
-        2),
+      'A metal object has a mass of 200 grams and a volume of 50 cm³. What is its density?',
+      ['2 g/cm³', '4 g/cm³', '5 g/cm³', '10 g/cm³'],
+      1,
+    ),
     QuizItem(
-        'Why does a heavy iron sphere sink while a wooden cube floats?',
-        [
-          'Iron has no volume',
-          'Iron is denser than water',
-          'Iron is softer than wood',
-          'Water does not touch metal'
-        ],
-        1),
+      'A diver swims deeper into a swimming pool. What happens to the water pressure acting on the diver?',
+      [
+        'It decreases as the diver goes deeper.',
+        'It remains the same at all depths.',
+        'It increases as the diver goes deeper.',
+        'It disappears underwater.',
+      ],
+      2,
+    ),
     QuizItem(
-        'What is fluid displacement?',
-        [
-          'Water pushed aside by an object',
-          'Heat released when an object dissolves',
-          'Weight of an empty container',
-          'Depth of the ocean floor'
-        ],
-        0),
+      'Three objects are placed in water. Object X floats, Object Y remains suspended in the middle, and Object Z sinks. Which statement correctly explains their behavior?',
+      [
+        'Object X has lower density than water, Object Y has approximately equal density, and Object Z has greater density than water.',
+        'Object X has greater density than water, Object Y has lower density, and Object Z has equal density.',
+        'All three objects have the same density.',
+        'All three objects have lower density than water.',
+      ],
+      0,
+    ),
     QuizItem(
-        'Why can a heavy steel boat float?',
-        [
-          'Its shape traps air, increasing volume and lowering overall density',
-          'Its weight becomes zero',
-          'Water freezes under it',
-          'Steel loses mass when curved'
-        ],
-        0),
+      'A student claims, “An object will always sink if it is heavier than another object.” Is this statement correct?',
+      [
+        'Yes, because mass alone determines whether an object floats or sinks.',
+        'No, because floating and sinking depend on the object’s average density relative to the liquid, not mass alone.',
+        'Yes, because all heavy objects are denser than water.',
+        'No, because gravity does not act on objects in water.',
+      ],
+      1,
+    ),
+    QuizItem(
+      'A stone is completely submerged in water. It experiences an upward buoyant force of 8 N and a downward gravitational force of 12 N. What will happen to the stone?',
+      [
+        'It will rise to the surface.',
+        'It will remain suspended in the middle.',
+        'It will sink toward the bottom.',
+        'It will float without moving.',
+      ],
+      2,
+    ),
   ],
-  [
+  'tl': [
     QuizItem(
-        'What is mass?',
-        [
-          'Space an object occupies',
-          'Amount of matter in an object',
-          'Upward force from a fluid',
-          'Ability to float'
-        ],
-        1),
+      'Aling instrumento ang karaniwang ginagamit upang sukatin ang mass ng isang bagay?',
+      ['Graduated cylinder', 'Balanse o timbangan', 'Thermometer', 'Ruler'],
+      1,
+    ),
     QuizItem(
-        'What does volume measure?',
-        [
-          'Amount of matter',
-          'Heaviness',
-          'Space an object occupies',
-          'Upward fluid force'
-        ],
-        2),
+      'Anong termino ang tumutukoy sa espasyong sinasakop ng isang bagay?',
+      ['Mass', 'Buoyant force', 'Volume', 'Density'],
+      2,
+    ),
     QuizItem(
-        'Which formula calculates density?',
-        ['Mass / Volume', 'Volume / Mass', 'Mass x Volume', 'Mass + Volume'],
-        0),
+      'Aling yunit ang pinakaangkop gamitin sa pagsukat ng volume ng tubig sa isang maliit na lalagyan?',
+      ['Gramo (g)', 'Kilogramo (kg)', 'Newton (N)', 'Milliliter (mL)'],
+      3,
+    ),
     QuizItem(
-        'What is buoyancy?',
-        [
-          'Amount of matter',
-          'Space occupied',
-          'Downward gravity alone',
-          'Upward force exerted by a fluid'
-        ],
-        3),
+      'Aling pahayag ang pinakamahusay na naglalarawan sa density?',
+      [
+        'Dami ng mass sa isang takdang volume',
+        'Espasyong sinasakop ng isang bagay',
+        'Puwersang pataas na ginagawa ng isang fluid',
+        'Kabuuang dami ng materya anuman ang volume nito',
+      ],
+      0,
+    ),
     QuizItem(
-        "What happens when an object's density is greater than the fluid?",
-        [
-          'It always floats',
-          'It usually sinks',
-          'It disappears',
-          'It loses mass'
-        ],
-        1),
+      'Ano ang nangyayari sa fluid pressure habang tumataas ang lalim ng isang liquid?',
+      [
+        'Bumababa ito.',
+        'Nananatili itong pareho.',
+        'Tumataas ito.',
+        'Nawawala ito.'
+      ],
+      2,
+    ),
     QuizItem(
-        'Why does wood float on water?',
-        [
-          'Wood has no mass',
-          'Water has no density',
-          "Wood's average density is less than water",
-          'Wood has no volume'
-        ],
-        2),
+      'Ang isang metal na bagay ay may mass na 200 gramo at volume na 50 cm³. Ano ang density nito?',
+      ['2 g/cm³', '4 g/cm³', '5 g/cm³', '10 g/cm³'],
+      1,
+    ),
     QuizItem(
-        'Why can an object remain suspended in a fluid?',
-        [
-          'Its density is about equal to the fluid',
-          'It is always denser',
-          'It has no mass',
-          'It has no buoyancy'
-        ],
-        0),
+      'Isang maninisid ang lumalangoy nang mas malalim sa isang swimming pool. Ano ang nangyayari sa water pressure na kumikilos sa kanya?',
+      [
+        'Bumababa ito habang lumalalim ang maninisid.',
+        'Nananatili itong pareho sa lahat ng lalim.',
+        'Tumataas ito habang lumalalim ang maninisid.',
+        'Nawawala ito kapag nasa ilalim ng tubig.',
+      ],
+      2,
+    ),
     QuizItem(
-        'Which is an example of sinking?',
-        [
-          'A dry leaf on water',
-          'A floating cork',
-          'A floating plastic ball',
-          'A stone moving toward the bottom'
-        ],
-        3),
+      'Tatlong bagay ang inilagay sa tubig. Ang Object X ay lumulutang, ang Object Y ay nananatiling nakasuspinde sa gitna ng tubig, at ang Object Z ay lumulubog. Aling pahayag ang wastong nagpapaliwanag sa kanilang kilos?',
+      [
+        'Ang density ng Object X ay mas mababa kaysa sa tubig, ang Object Y ay halos kapantay ng density ng tubig, at ang Object Z ay mas mataas ang density kaysa sa tubig.',
+        'Ang density ng Object X ay mas mataas kaysa sa tubig, ang Object Y ay mas mababa, at ang Object Z ay magkapantay ang density.',
+        'Magkakapareho ang density ng tatlong bagay.',
+        'Ang density ng lahat ng tatlong bagay ay mas mababa kaysa sa tubig.',
+      ],
+      0,
+    ),
     QuizItem(
-        'How should floating behavior be determined?',
-        [
-          'Guess which is heavier',
-          'Place objects in water and observe',
-          'Measure only color',
-          'Assume both float'
-        ],
-        1),
+      'Iginiit ng isang mag-aaral na, “Palaging lulubog ang isang bagay kung mas mabigat ito kaysa sa ibang bagay.” Tama ba ang pahayag na ito?',
+      [
+        'Oo, dahil mass lamang ang nagtatakda kung lulutang o lulubog ang isang bagay.',
+        'Hindi, dahil ang paglutang at paglubog ay nakadepende sa average density ng bagay kumpara sa density ng liquid, at hindi lamang sa mass nito.',
+        'Oo, dahil lahat ng mabibigat na bagay ay mas mataas ang density kaysa sa tubig.',
+        'Hindi, dahil walang gravity na kumikilos sa mga bagay kapag nasa tubig.',
+      ],
+      1,
+    ),
     QuizItem(
-        'Why observe floating and sinking objects?',
-        [
-          'Prove all objects float',
-          'Avoid questions',
-          'Understand fluid properties',
-          'Show mass and volume are the same'
-        ],
-        2),
+      'Ang isang bato ay lubusang nakalubog sa tubig. Nakakaranas ito ng pataas na buoyant force na 8 N at pababang gravitational force na 12 N. Ano ang mangyayari sa bato?',
+      [
+        'Aakyat ito sa ibabaw ng tubig.',
+        'Mananatili itong nakasuspinde sa gitna.',
+        'Lulubog ito patungo sa ilalim.',
+        'Lulutang ito nang hindi gumagalaw.',
+      ],
+      2,
+    ),
   ],
-  [
-    QuizItem('Which property describes the amount of matter?',
-        ['Volume', 'Buoyancy', 'Density', 'Mass'], 3),
-    QuizItem('Which property tells how much space an object occupies?',
-        ['Volume', 'Mass', 'Buoyancy', 'Floating'], 0),
-    QuizItem('Mass is 20 g and volume is 10 cm3. What is density?',
-        ['0.5 g/cm3', '2 g/cm3', '10 g/cm3', '200 g/cm3'], 1),
+  'ceb': [
     QuizItem(
-        'Which statement best describes buoyancy?',
-        [
-          'Amount of matter',
-          'Space occupied',
-          'Upward force from a fluid',
-          'Material in a container'
-        ],
-        2),
-    QuizItem('An object is less dense than water. What will it generally do?',
-        ['Float', 'Sink', 'Lose mass', 'Become weightless'], 0),
+      'Unsang instrumento ang kasagarang gigamit sa pagsukod sa mass sa usa ka butang?',
+      ['Graduated cylinder', 'Timbangan', 'Thermometer', 'Ruler'],
+      1,
+    ),
     QuizItem(
-        'Why does a coin sink in water?',
-        [
-          'It has no volume',
-          'Water has no buoyancy',
-          'It has no mass',
-          'Its density is greater than water'
-        ],
-        3),
+      'Unsang termino ang nagtumong sa luna nga giokupar sa usa ka butang?',
+      ['Mass', 'Buoyant force', 'Volume', 'Density'],
+      2,
+    ),
     QuizItem(
-        'What does neutrally buoyant mean?',
-        [
-          'Always rises',
-          'Remains suspended because buoyancy balances weight',
-          'Has no density',
-          'Always sinks'
-        ],
-        1),
-    QuizItem('Which object is most likely to float?',
-        ['Iron nail', 'Small stone', 'Cork', 'Metal bolt'], 2),
+      'Unsang yunit ang labing angay gamiton sa pagsukod sa volume sa tubig sulod sa gamay nga sudlanan?',
+      ['Gramo (g)', 'Kilogramo (kg)', 'Newton (N)', 'Milliliter (mL)'],
+      3,
+    ),
     QuizItem(
-        'A plastic object stays suspended. What should the student do?',
-        [
-          'Record it and consider density and buoyancy',
-          'Say it has no mass',
-          'Ignore it',
-          'Generalize to all plastic'
-        ],
-        0),
+      'Unsang pahayag ang labing tukma nga naghulagway sa density?',
+      [
+        'Ang gidaghanon sa mass sulod sa usa ka takdang volume',
+        'Ang luna nga giokupar sa usa ka butang',
+        'Ang pataas nga puwersa nga gihimo sa usa ka fluid',
+        'Ang kinatibuk-ang gidaghanon sa materya bisan unsa pa ang volume niini',
+      ],
+      0,
+    ),
     QuizItem(
-        'Which action demonstrates curiosity?',
-        [
-          'Refuse to observe',
-          'Copy an answer',
-          'Ignore results',
-          'Ask why objects float or sink'
-        ],
-        3),
+      'Unsa ang mahitabo sa fluid pressure samtang nagkadako ang giladmon sa usa ka liquid?',
+      [
+        'Mokunhod kini.',
+        'Magpabilin kini nga pareho.',
+        'Modako kini.',
+        'Mawagtang kini.'
+      ],
+      2,
+    ),
+    QuizItem(
+      'Ang usa ka metal nga butang adunay mass nga 200 gramos ug volume nga 50 cm³. Unsa ang density niini?',
+      ['2 g/cm³', '4 g/cm³', '5 g/cm³', '10 g/cm³'],
+      1,
+    ),
+    QuizItem(
+      'Adunay mananalom nga naglangoy paingon sa mas lawom nga bahin sa swimming pool. Unsa ang mahitabo sa water pressure nga naglihok kaniya?',
+      [
+        'Mokunhod kini samtang nagkalawom ang mananalom.',
+        'Magpabilin kini nga pareho sa tanang giladmon.',
+        'Modako kini samtang nagkalawom ang mananalom.',
+        'Mawagtang kini kon anaa na siya ilalom sa tubig.',
+      ],
+      2,
+    ),
+    QuizItem(
+      'Adunay tulo ka butang nga gibutang sa tubig. Ang Object X molutaw, ang Object Y magpabiling nagbitay sa tunga sa tubig, ug ang Object Z mounlod. Unsang pahayag ang hustong nagpasabot sa ilang pamatasan?',
+      [
+        'Ang density sa Object X mas ubos kaysa tubig, ang Object Y halos pareho sa density sa tubig, ug ang Object Z mas taas ang density kaysa tubig.',
+        'Ang density sa Object X mas taas kaysa tubig, ang Object Y mas ubos, ug ang Object Z pareho ang density sa tubig.',
+        'Parehas ang density sa tulo ka butang.',
+        'Ang density sa tulo ka butang mas ubos kaysa tubig.',
+      ],
+      0,
+    ),
+    QuizItem(
+      'Miingon ang usa ka estudyante, “Ang usa ka butang kanunay mounlod kon mas bug-at kini kaysa sa laing butang.” Husto ba kini nga pahayag?',
+      [
+        'Oo, kay ang mass lamang ang magbuot kung ang butang molutaw o mounlod.',
+        'Dili, kay ang paglutaw ug pag-unlod nagdepende sa average density sa butang kon itandi sa density sa liquid, dili lamang sa mass niini.',
+        'Oo, kay ang tanang bug-at nga butang mas taas ang density kaysa tubig.',
+        'Dili, kay walay gravity nga molihok sa mga butang kon anaa na kini sa tubig.',
+      ],
+      1,
+    ),
+    QuizItem(
+      'Ang usa ka bato hingpit nga nalubog sa tubig. Nakasinati kini og pataas nga buoyant force nga 8 N ug paubos nga gravitational force nga 12 N. Unsa ang mahitabo sa bato?',
+      [
+        'Mosaka kini paingon sa ibabaw sa tubig.',
+        'Magpabilin kini nga nagbitay sa tunga.',
+        'Mounlod kini paingon sa ilalom.',
+        'Molutaw kini nga walay paglihok.',
+      ],
+      2,
+    ),
   ],
-  [
-    QuizItem(
-        'Which statement correctly defines mass?',
-        [
-          'Space occupied',
-          'Amount of matter',
-          'Upward force from water',
-          'Ability to float'
-        ],
-        1),
-    QuizItem('Which unit commonly measures liquid volume?',
-        ['Kilogram', 'Gram', 'Milliliter', 'Newton'], 2),
-    QuizItem('Mass is 30 g and volume is 15 cm3. What is density?',
-        ['2 g/cm3', '0.5 g/cm3', '15 g/cm3', '45 g/cm3'], 0),
-    QuizItem(
-        'Which best describes floating?',
-        [
-          'Moving to the bottom',
-          'Losing mass in water',
-          'Occupying no space',
-          'Remaining at or near the surface'
-        ],
-        3),
-    QuizItem(
-        'Why does wood float while a metal bolt sinks?',
-        [
-          'Wood has no mass',
-          'Wood is less dense and metal is denser than water',
-          'Water has no buoyancy',
-          'Metal has no volume'
-        ],
-        1),
-    QuizItem('What force helps an object float?',
-        ['Friction', 'Magnetism', 'Buoyant force', 'Electric force'], 2),
-    QuizItem(
-        'An object has the same density as its fluid. What may happen?',
-        [
-          'It may remain suspended',
-          'It must sink',
-          'It must rise',
-          'It loses mass'
-        ],
-        0),
-    QuizItem(
-        'Which observation indicates sinking?',
-        [
-          'Stays at surface',
-          'Stays suspended',
-          'Floats',
-          'Moves toward the bottom'
-        ],
-        3),
-    QuizItem(
-        'How should a leaf, stone, and cork be compared?',
-        [
-          'Judge colors',
-          'Place each in water and record results',
-          'Assume all sink',
-          'Avoid observing'
-        ],
-        1),
-    QuizItem(
-        'Why ask questions during the experiment?',
-        [
-          'Finish without learning',
-          'Make everything float',
-          'Understand scientific principles',
-          'Prove equal density'
-        ],
-        2),
-  ],
-  [
-    QuizItem(
-        'What does mass tell us?',
-        [
-          'How much matter an object contains',
-          'How much space it occupies',
-          'How strongly fluid pushes',
-          'Whether it floats'
-        ],
-        0),
-    QuizItem(
-        'What is volume?',
-        [
-          'Amount of matter',
-          'Upward force',
-          'Space occupied by an object',
-          'Tendency to sink'
-        ],
-        2),
-    QuizItem(
-        'Which equation represents density?',
-        ['Mass x Volume', 'Mass / Volume', 'Volume - Mass', 'Mass + Volume'],
-        1),
-    QuizItem(
-        'Why can an object float?',
-        [
-          'It has no mass',
-          'It has no volume',
-          'Water exerts no force',
-          'Buoyant force balances its weight'
-        ],
-        3),
-    QuizItem(
-        'Which object will most likely sink?',
-        [
-          'Low-density cork',
-          'Floating wood',
-          'Metal denser than water',
-          'Neutrally buoyant object'
-        ],
-        2),
-    QuizItem(
-        'What happens when average density is lower than the fluid?',
-        [
-          'It tends to float',
-          'It always sinks',
-          'It loses mass',
-          'It has no volume'
-        ],
-        0),
-    QuizItem(
-        'Which describes an object suspended in fluid?',
-        [
-          'It must be less dense',
-          'It may have the same average density as the fluid',
-          'It has no buoyancy',
-          'It has no weight'
-        ],
-        1),
-    QuizItem('A stone moves downward in water. What does this show?',
-        ['No density', 'Floating', 'No mass', 'Sinking'], 3),
-    QuizItem(
-        'Which procedure best investigates floating and sinking?',
-        [
-          'Guess',
-          'Change observations',
-          'Test different objects and record results',
-          'Test one and generalize'
-        ],
-        2),
-    QuizItem(
-        'Which behavior shows interest in fluid properties?',
-        [
-          'Refuse to participate',
-          'Ask questions and share observations',
-          'Ignore results',
-          'Copy without understanding'
-        ],
-        1),
-  ],
-];
+};
+
+const ownQuizQuestionCount = 10;
 
 class QuizScreen extends StatefulWidget {
   const QuizScreen({super.key, required this.state, required this.audio});
@@ -406,24 +280,25 @@ class _QuizScreenState extends State<QuizScreen> {
   int? setNumber;
   int questionIndex = 0;
   int score = 0;
-  int unlockedSet = 1;
   int? selectedChoice;
   bool submitted = false;
   bool finished = false;
+  bool reviewingAnswers = false;
+  String quizLanguage = 'en';
   List<Map<String, Object?>> answers = <Map<String, Object?>>[];
 
-  QuizItem get current => quizSets[setNumber! - 1][questionIndex];
+  QuizItem get current => ownQuizByLanguage[quizLanguage]![questionIndex];
 
   @override
   void initState() {
     super.initState();
-    _loadProgress();
+    quizLanguage = widget.state.languageCode;
   }
 
-  Future<void> _loadProgress() async {
-    if (mounted) {
-      setState(() => unlockedSet =
-          widget.state.multipleChoiceUnlockedLevel.clamp(1, quizSets.length));
+  void _setQuizLanguage(String language) {
+    setState(() => quizLanguage = language);
+    if (language == 'en' || language == 'tl') {
+      widget.state.setLanguage(language);
     }
   }
 
@@ -436,6 +311,7 @@ class _QuizScreenState extends State<QuizScreen> {
       selectedChoice = null;
       submitted = false;
       finished = false;
+      reviewingAnswers = false;
       answers = <Map<String, Object?>>[];
     });
   }
@@ -458,7 +334,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Future<void> _next() async {
     if (!submitted) return;
-    if (questionIndex < 9) {
+    if (questionIndex < ownQuizQuestionCount - 1) {
       setState(() {
         questionIndex++;
         selectedChoice = null;
@@ -467,22 +343,23 @@ class _QuizScreenState extends State<QuizScreen> {
       return;
     }
     await widget.state.recordQuiz(
-      setNumber!,
+      1,
       score,
-      10,
+      ownQuizQuestionCount,
       enumeration: false,
       answers: answers,
     );
+    await SessionStageProgress.complete(1, 'own', state: widget.state);
     if (mounted) {
-      setState(() {
-        unlockedSet =
-            widget.state.multipleChoiceUnlockedLevel.clamp(1, quizSets.length);
-        finished = true;
-      });
+      setState(() => finished = true);
     }
   }
 
   void _back() {
+    if (reviewingAnswers) {
+      setState(() => reviewingAnswers = false);
+      return;
+    }
     if (setNumber != null && !finished) return;
     widget.audio.effect('tap');
     if (setNumber != null) {
@@ -519,7 +396,9 @@ class _QuizScreenState extends State<QuizScreen> {
                   child: setNumber == null
                       ? _setPicker(dark)
                       : finished
-                          ? _results(dark)
+                          ? reviewingAnswers
+                              ? _reviewAnswers(dark)
+                              : _results(dark)
                           : _question(dark),
                 ),
               ),
@@ -531,35 +410,29 @@ class _QuizScreenState extends State<QuizScreen> {
   }
 
   Widget _setPicker(bool dark) {
-    const titles = [
-      'Mass, density & buoyancy',
-      'Floating and sinking',
-      'Density calculations',
-      'Buoyant force in action',
-      'Fluid properties review'
-    ];
     return ListView(
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 30),
         children: [
           _QuizHeader(
             dark: dark,
-            title: 'Quiz Sets',
+            title: 'Session 1 Own',
             onBack: _back,
-            trailing: _TrophyProgress(unlocked: unlockedSet, dark: dark),
+            trailing: _LanguageButton(
+              dark: dark,
+              language: quizLanguage,
+              onSelected: _setQuizLanguage,
+            ),
           ),
           const SizedBox(height: 14),
-          _ProgressPanel(unlocked: unlockedSet, dark: dark),
+          _ProgressPanel(dark: dark),
           const SizedBox(height: 20),
-          for (var number = 1; number <= quizSets.length; number++) ...[
-            _SetCard(
-              number: number,
-              title: titles[number - 1],
-              unlocked: number <= unlockedSet,
-              dark: dark,
-              onTap: () => _startSet(number),
-            ),
-            const SizedBox(height: 16),
-          ],
+          _SetCard(
+            number: 1,
+            title: 'Multiple-Choice',
+            unlocked: true,
+            dark: dark,
+            onTap: () => _startSet(1),
+          ),
         ]);
   }
 
@@ -568,8 +441,8 @@ class _QuizScreenState extends State<QuizScreen> {
         children: [
           _QuizHeader(
             dark: dark,
-            title: 'Set $setNumber',
-            subtitle: 'Question ${questionIndex + 1} of 10',
+            title: 'Level 1',
+            subtitle: 'Question ${questionIndex + 1} of $ownQuizQuestionCount',
             onBack: _back,
             backLocked: true,
             trailing: _ScoreBadge(score: score, dark: dark),
@@ -578,7 +451,7 @@ class _QuizScreenState extends State<QuizScreen> {
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: LinearProgressIndicator(
-              value: (questionIndex + 1) / 10,
+              value: (questionIndex + 1) / ownQuizQuestionCount,
               minHeight: 13,
               backgroundColor:
                   dark ? const Color(0xFF183864) : const Color(0xFFC8DFEE),
@@ -628,9 +501,7 @@ class _QuizScreenState extends State<QuizScreen> {
           ],
           const SizedBox(height: 12),
           if (!submitted)
-            _QuizActionButton(
-              label: 'SUBMIT ANSWER',
-              icon: Icons.check_rounded,
+            _SubmitAnswerButton(
               onTap: selectedChoice == null ? null : _submit,
             )
           else ...[
@@ -656,68 +527,195 @@ class _QuizScreenState extends State<QuizScreen> {
               ]),
             ),
             const SizedBox(height: 14),
-            _QuizActionButton(
-              label: questionIndex == 9 ? 'SEE RESULTS' : 'NEXT QUESTION',
-              icon: Icons.arrow_forward_rounded,
-              onTap: _next,
-            ),
+            if (questionIndex == ownQuizQuestionCount - 1)
+              _SeeResultButton(onTap: _next)
+            else
+              _NextQuestionButton(onTap: _next),
           ],
         ],
       );
 
-  Widget _results(bool dark) =>
-      ListView(padding: const EdgeInsets.fromLTRB(18, 14, 18, 30), children: [
-        _QuizHeader(dark: dark, title: 'Quiz Results', onBack: _back),
-        const SizedBox(height: 24),
-        _GlassPanel(
-          dark: dark,
-          padding: const EdgeInsets.fromLTRB(24, 34, 24, 28),
-          child: Column(children: [
-            Image.asset(
-              score >= 6
-                  ? 'assets/images/session_star_icon.png'
-                  : 'assets/images/quiz_progress_button.png',
-              width: 120,
-              height: 120,
-              fit: BoxFit.contain,
+  Widget _results(bool dark) => ListView(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 30),
+        children: [
+          _QuizHeader(dark: dark, title: 'Quiz Results', onBack: _back),
+          const SizedBox(height: 14),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 9),
+              decoration: BoxDecoration(
+                color: dark ? const Color(0xE60B2858) : Colors.white,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFF19CDEB), width: 2),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x44009EEB), blurRadius: 12),
+                ],
+              ),
+              child: Text(
+                'SESSION 1 · OWN',
+                style: TextStyle(
+                  color: dark ? Colors.white : const Color(0xFF082568),
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
             ),
-            Text('SET $setNumber COMPLETE',
-                style: TextStyle(
-                    color: dark
-                        ? const Color(0xFF70EAFF)
-                        : const Color(0xFF0877B5),
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.4)),
-            Text('$score / 10',
-                style: TextStyle(
+          ),
+          const SizedBox(height: 20),
+          _GlassPanel(
+            dark: dark,
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 30),
+            child: Column(
+              children: [
+                Image.asset(
+                  'assets/images/quiz_progress_button.png',
+                  width: 128,
+                  height: 128,
+                  fit: BoxFit.contain,
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Expanded(child: Divider(color: Color(0xFF50D7E9))),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: Text(
+                        'QUIZ COMPLETE',
+                        style: TextStyle(
+                          color: dark
+                              ? const Color(0xFF70EAFF)
+                              : const Color(0xFF0877B5),
+                          fontSize: 25,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ),
+                    const Expanded(child: Divider(color: Color(0xFF50D7E9))),
+                  ],
+                ),
+                Text(
+                  '$score / $ownQuizQuestionCount',
+                  style: TextStyle(
                     color: dark ? Colors.white : const Color(0xFF061A5B),
-                    fontSize: 64,
-                    fontWeight: FontWeight.w900)),
-            Text(
-                score >= 6
-                    ? (setNumber == quizSets.length
-                        ? 'Excellent! You completed every quiz set.'
-                        : 'Great work! The next set is unlocked.')
-                    : 'Try again. You need 6 correct answers to continue.',
-                textAlign: TextAlign.center),
-            const SizedBox(height: 18),
-            const SizedBox(height: 22),
-            _QuizActionButton(
-                label: 'TRY AGAIN',
-                icon: Icons.refresh_rounded,
-                onTap: () => _startSet(setNumber!)),
-            TextButton(
-                onPressed: () => setState(() => setNumber = null),
-                child: Text('BACK TO ALL SETS',
+                    fontSize: 72,
+                    height: 1.05,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  '$ownQuizQuestionCount questions completed',
+                  style: TextStyle(
+                    color: dark
+                        ? const Color(0xFFB8D9F5)
+                        : const Color(0xFF304768),
+                    fontSize: 20,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Image.asset(
+                      'assets/images/concept/balance_scale.png',
+                      width: 105,
+                      height: 80,
+                      fit: BoxFit.contain,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 18),
+                      child: Icon(
+                        Icons.water_drop_rounded,
+                        size: 70,
+                        color: Color(0xFF20C7F2),
+                      ),
+                    ),
+                    Image.asset(
+                      'assets/images/concept/buoyancy_icon.png',
+                      width: 86,
+                      height: 86,
+                      fit: BoxFit.contain,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Review mass, volume, density, pressure, and buoyancy.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: dark ? Colors.white : const Color(0xFF09245F),
+                    fontSize: 19,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _AnimatedTryAgainButton(onTap: () => _startSet(1)),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 62,
+                  child: OutlinedButton.icon(
+                    onPressed: () => setState(() => reviewingAnswers = true),
+                    icon: const Icon(Icons.menu_book_rounded, size: 30),
+                    label: const Text('REVIEW ANSWERS'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: dark
+                          ? const Color(0xFF70EAFF)
+                          : const Color(0xFF075BB0),
+                      side:
+                          const BorderSide(color: Color(0xFF12C6E8), width: 2),
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => setState(() => setNumber = null),
+                  child: Text(
+                    'BACK TO ALL SETS',
                     style: TextStyle(
-                        color: dark
-                            ? const Color(0xFF70EAFF)
-                            : const Color(0xFF075BB0),
-                        fontWeight: FontWeight.w900))),
-          ]),
+                      color: dark
+                          ? const Color(0xFF70EAFF)
+                          : const Color(0xFF075BB0),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  Widget _reviewAnswers(bool dark) {
+    final questions = ownQuizByLanguage[quizLanguage]!;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 30),
+      children: [
+        _QuizHeader(dark: dark, title: 'Review Answers', onBack: _back),
+        const SizedBox(height: 16),
+        for (var index = 0; index < questions.length; index++) ...[
+          _ReviewAnswerCard(
+            dark: dark,
+            number: index + 1,
+            question: questions[index],
+            selectedIndex: answers[index]['selected_choice_index']! as int,
+          ),
+          const SizedBox(height: 14),
+        ],
+        OutlinedButton.icon(
+          onPressed: () => setState(() => reviewingAnswers = false),
+          icon: const Icon(Icons.arrow_back_rounded),
+          label: const Text('BACK TO RESULTS'),
         ),
-      ]);
+      ],
+    );
+  }
 }
 
 class _QuizHeader extends StatelessWidget {
@@ -829,46 +827,104 @@ class _QuizHeader extends StatelessWidget {
       );
 }
 
-class _TrophyProgress extends StatelessWidget {
-  const _TrophyProgress({required this.unlocked, required this.dark});
-  final int unlocked;
+class _LanguageButton extends StatelessWidget {
+  const _LanguageButton({
+    required this.dark,
+    required this.language,
+    required this.onSelected,
+  });
+
   final bool dark;
+  final String language;
+  final ValueChanged<String> onSelected;
+
+  String get languageName => switch (language) {
+        'tl' => 'Filipino',
+        'ceb' => 'Bisaya',
+        _ => 'English',
+      };
 
   @override
-  Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: Image.asset(
-              'assets/images/quiz_trophy_button.png',
+  Widget build(BuildContext context) {
+    const languages = <(String, String)>[
+      ('en', 'English'),
+      ('tl', 'Filipino'),
+      ('ceb', 'Bisaya'),
+    ];
+    return Semantics(
+      button: true,
+      label: 'Language: $languageName',
+      child: PopupMenuButton<String>(
+        tooltip: 'Choose language',
+        onSelected: onSelected,
+        offset: const Offset(0, 58),
+        color: dark ? const Color(0xFF071F49) : const Color(0xFFF1FBFF),
+        elevation: 10,
+        constraints: const BoxConstraints(minWidth: 196, maxWidth: 220),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFF13CDE9), width: 2),
+        ),
+        itemBuilder: (context) => [
+          for (final entry in languages)
+            PopupMenuItem<String>(
+              value: entry.$1,
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                    entry.$2,
+                    style: TextStyle(
+                      color: dark ? Colors.white : const Color(0xFF09245F),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (language == entry.$1)
+                  const Icon(Icons.check_rounded, color: Color(0xFF058DFF)),
+              ]),
+            ),
+        ],
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 136),
+          padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xF20A2A59) : const Color(0xF2E8FAFF),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0xFF13CDE9), width: 2),
+            boxShadow: const [
+              BoxShadow(color: Color(0x3300AEDD), blurRadius: 10),
+            ],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Image.asset(
+              'assets/images/Glossy globe with E, T, and B.png',
+              width: 36,
+              height: 36,
               fit: BoxFit.contain,
             ),
-          ),
-          const SizedBox(width: 8),
-          for (var i = 1; i <= 5; i++) ...[
-            Container(
-              width: 13,
-              height: 13,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: i <= unlocked
-                    ? const Color(0xFF08BFE4)
-                    : dark
-                        ? const Color(0xFF2B5279)
-                        : const Color(0xFFBFD7E8),
+            const SizedBox(width: 6),
+            Text(
+              languageName,
+              style: TextStyle(
+                color: dark ? Colors.white : const Color(0xFF09245F),
+                fontWeight: FontWeight.w800,
               ),
             ),
-            if (i < 5) const SizedBox(width: 5),
-          ],
-        ],
-      );
+            const SizedBox(width: 3),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 20,
+              color: dark ? const Color(0xFF62E8FF) : const Color(0xFF0875C9),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 class _ProgressPanel extends StatelessWidget {
-  const _ProgressPanel({required this.unlocked, required this.dark});
-  final int unlocked;
+  const _ProgressPanel({required this.dark});
   final bool dark;
 
   @override
@@ -898,7 +954,7 @@ class _ProgressPanel extends StatelessWidget {
                                   dark ? Colors.white : const Color(0xFF061A5B),
                               fontSize: 23,
                               fontWeight: FontWeight.w900)),
-                      Text('$unlocked of 5 Sets Available',
+                      Text('1 of 1 Level Available',
                           style: TextStyle(
                               color: dark
                                   ? const Color(0xFFB8D9F5)
@@ -912,28 +968,18 @@ class _ProgressPanel extends StatelessWidget {
             const SizedBox(height: 16),
             Row(
               children: [
-                for (var i = 1; i <= 5; i++) ...[
-                  Expanded(
-                    child: Container(
-                      height: 17,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        gradient: i <= unlocked
-                            ? const LinearGradient(colors: [
-                                Color(0xFF14E4F2),
-                                Color(0xFF0799E8),
-                              ])
-                            : null,
-                        color: i <= unlocked
-                            ? null
-                            : dark
-                                ? const Color(0xFF264666)
-                                : const Color(0xFFC7DCE8),
-                      ),
+                Expanded(
+                  child: Container(
+                    height: 17,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      gradient: const LinearGradient(colors: [
+                        Color(0xFF14E4F2),
+                        Color(0xFF0799E8),
+                      ]),
                     ),
                   ),
-                  if (i < 5) const SizedBox(width: 7),
-                ],
+                ),
               ],
             ),
           ],
@@ -1040,7 +1086,7 @@ class _SetCard extends StatelessWidget {
                       Text(
                         unlocked
                             ? '10 questions  -  Ready to play'
-                            : 'Unlock: Score 6/10 in Set ${number - 1}',
+                            : 'Unlock: Finish all questions in Set ${number - 1}',
                         style: TextStyle(
                           color: unlocked
                               ? const Color(0xFF0879D4)
@@ -1057,14 +1103,7 @@ class _SetCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 if (unlocked)
-                  SizedBox(
-                    width: 138,
-                    height: 60,
-                    child: Image.asset(
-                      'assets/images/quiz_start_button.png',
-                      fit: BoxFit.contain,
-                    ),
-                  )
+                  _AnimatedStartButton(onTap: onTap)
                 else
                   Container(
                     width: 58,
@@ -1079,6 +1118,46 @@ class _SetCard extends StatelessWidget {
                     child: Image.asset('assets/images/session_lock_icon.png'),
                   ),
               ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _AnimatedStartButton extends StatefulWidget {
+  const _AnimatedStartButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_AnimatedStartButton> createState() => _AnimatedStartButtonState();
+}
+
+class _AnimatedStartButtonState extends State<_AnimatedStartButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_pressed == pressed) return;
+    setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 1.10 : 1,
+          duration: const Duration(milliseconds: 170),
+          curve: _pressed ? Curves.easeOutBack : Curves.easeOutCubic,
+          child: SizedBox(
+            width: 138,
+            height: 60,
+            child: Image.asset(
+              'assets/images/quiz_start_button.png',
+              fit: BoxFit.contain,
             ),
           ),
         ),
@@ -1131,46 +1210,254 @@ class _GlassPanel extends StatelessWidget {
       );
 }
 
-class _QuizActionButton extends StatelessWidget {
-  const _QuizActionButton(
-      {required this.label, required this.icon, required this.onTap});
-  final String label;
-  final IconData icon;
+class _SubmitAnswerButton extends StatelessWidget {
+  const _SubmitAnswerButton({required this.onTap});
+
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Opacity(
-        opacity: onTap == null ? .45 : 1,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(32),
-          child: Container(
-            height: 62,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(32),
-              gradient: const LinearGradient(
-                colors: [Color(0xFF19DFF0), Color(0xFF0752EA)],
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: 'Submit Answer',
+        child: Opacity(
+          opacity: onTap == null ? .45 : 1,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(48),
+              child: SizedBox(
+                width: double.infinity,
+                height: 104,
+                child: Image.asset(
+                  'assets/images/Glossy Submit Answer Button.png',
+                  fit: BoxFit.contain,
+                  alignment: Alignment.center,
+                  semanticLabel: 'Submit Answer',
+                ),
               ),
-              border: Border.all(color: const Color(0xFF79F4FF), width: 2),
-              boxShadow: const [
-                BoxShadow(color: Color(0x6600AEEB), blurRadius: 13),
-              ],
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(label,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900)),
-                const SizedBox(width: 10),
-                Icon(icon, color: Colors.white, size: 28),
-              ],
             ),
           ),
         ),
       );
+}
+
+class _NextQuestionButton extends StatelessWidget {
+  const _NextQuestionButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Next Question',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(48),
+            child: SizedBox(
+              width: double.infinity,
+              height: 104,
+              child: Image.asset(
+                'assets/images/Glossy blue Next Question button.png',
+                fit: BoxFit.contain,
+                alignment: Alignment.center,
+                semanticLabel: 'Next Question',
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _SeeResultButton extends StatelessWidget {
+  const _SeeResultButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'See Result',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(48),
+            child: SizedBox(
+              width: double.infinity,
+              height: 104,
+              child: Image.asset(
+                'assets/images/Glossy Aqua See Result Button.png',
+                fit: BoxFit.contain,
+                alignment: Alignment.center,
+                semanticLabel: 'See Result',
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _AnimatedTryAgainButton extends StatefulWidget {
+  const _AnimatedTryAgainButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_AnimatedTryAgainButton> createState() =>
+      _AnimatedTryAgainButtonState();
+}
+
+class _AnimatedTryAgainButtonState extends State<_AnimatedTryAgainButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_pressed == pressed) return;
+    setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 1.08 : 1,
+          duration: const Duration(milliseconds: 170),
+          curve: _pressed ? Curves.easeOutBack : Curves.easeOutCubic,
+          child: AspectRatio(
+            aspectRatio: 2172 / 724,
+            child: Image.asset(
+              'assets/images/session1_quiz_try_again.png',
+              fit: BoxFit.contain,
+              semanticLabel: 'Try Again',
+            ),
+          ),
+        ),
+      );
+}
+
+class _ReviewAnswerCard extends StatelessWidget {
+  const _ReviewAnswerCard({
+    required this.dark,
+    required this.number,
+    required this.question,
+    required this.selectedIndex,
+  });
+
+  final bool dark;
+  final int number;
+  final QuizItem question;
+  final int selectedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCorrect = selectedIndex == question.answer;
+    final selectedLetter = String.fromCharCode(65 + selectedIndex);
+    final correctLetter = String.fromCharCode(65 + question.answer);
+    final foreground = dark ? Colors.white : const Color(0xFF071D5A);
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xE80A2854) : const Color(0xF5FFFFFF),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: isCorrect ? const Color(0xFF35A85A) : const Color(0xFFE45151),
+          width: 2,
+        ),
+        boxShadow: const [
+          BoxShadow(color: Color(0x25005D88), blurRadius: 12),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'QUESTION $number',
+                  style: const TextStyle(
+                    color: Color(0xFF0DBBD6),
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isCorrect
+                      ? const Color(0xFFDDF7E6)
+                      : const Color(0xFFFFE2E2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isCorrect ? Icons.check_circle : Icons.cancel,
+                      size: 18,
+                      color: isCorrect
+                          ? const Color(0xFF238B49)
+                          : const Color(0xFFD83D3D),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      isCorrect ? 'CORRECT' : 'WRONG',
+                      style: TextStyle(
+                        color: isCorrect
+                            ? const Color(0xFF238B49)
+                            : const Color(0xFFD83D3D),
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            question.prompt,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 19,
+              height: 1.25,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Your answer: $selectedLetter. ${question.choices[selectedIndex]}',
+            style: TextStyle(
+              color:
+                  isCorrect ? const Color(0xFF238B49) : const Color(0xFFD83D3D),
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (!isCorrect) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Correct answer: $correctLetter. ${question.choices[question.answer]}',
+              style: const TextStyle(
+                color: Color(0xFF238B49),
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _AnswerChoice extends StatelessWidget {

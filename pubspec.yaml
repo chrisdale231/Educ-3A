@@ -42,22 +42,23 @@ flutter:
     - assets/images/progress_background_dark.png
     - assets/images/Crisp Four-Metric Progress Dashboard.png
     - assets/images/Glowing dark-blue rounded UI panel.png
-    - assets/images/Session 1 water drop lesson-2.png
-    - assets/images/Session 1 Button Without Play Icon-1.png
-    - assets/images/simulation_light_inside_only.png
-    - assets/images/simulation_dark_inside_only.png
-    - assets/images/quiz_light_inside_only.png
-    - assets/images/quiz_dark_inside_only.png
-    - assets/images/game_light_inside_only.png
-    - assets/images/game_dark_inside_only.png
     - assets/images/Neon View Details Button-8.png
     - assets/images/Neon purple View Details button-7.png
     - assets/images/Glossy Neon View Details Button-9.png
+    - assets/images/simulation_graduated_cylinder.png
+    - assets/images/simulation_test_tank.png
+    - assets/images/session2_next_button.png
     - .env
     - assets/images/
     - assets/images/concept/
+    - assets/sessions/session2/evoke/objects/regular_cube.png
+    - assets/sessions/session2/evoke/objects/partly_floating_block.png
+    - assets/sessions/session2/evoke/equipment/overflow_can.png
+    - assets/progress_cards/light/
+    - assets/progress_cards/dark/
     - assets/audio/
     - assets/video/
+    - assets/videos/start_animation.mp4
     - sqlite/
     - sqlite/session1/
     - sqlite/session2/

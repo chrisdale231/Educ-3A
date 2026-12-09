@@ -73,7 +73,10 @@ _Use_decl_annotations_ int CALLBACK WinMain(HINSTANCE instance, HINSTANCE, PSTR 
 
   // Get the AppWindow so we can configure its initial title and size
   auto appWindow{reactNativeWin32App.AppWindow()};
-  appWindow.Title(L"BeaconTeacher");
+  appWindow.Title(L"BEACON Teacher Dashboard");
+  // The packaged tile logo does not set the native window or taskbar icon.
+  // Use the bundled .ico so both show the same BEACON mark as the dashboard.
+  appWindow.SetIcon(std::wstring(appDirectory).append(L"\\..\\Images\\BEACON_Teacher.ico"));
   appWindow.Resize({1000, 1000});
 
   // Get the ReactViewOptions so we can set the initial RN component to load

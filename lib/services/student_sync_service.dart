@@ -25,9 +25,41 @@ class StudentSyncService extends ChangeNotifier {
   int pendingCount = 0;
   String? lastError;
   DateTime? lastSyncedAt;
+  final Map<int, bool> _teacherLocks = <int, bool>{};
+  bool sessionAccessKnown = false;
+  String? sessionAccessClassId;
+  DateTime? sessionAccessSyncedAt;
+  bool isTeacherLocked(int sessionNumber) =>
+      _teacherLocks[sessionNumber] == true;
+  bool canOpenSession(int sessionNumber) {
+    if (sessionNumber < 1 || sessionNumber > 8) return false;
+    if (!sessionAccessKnown) return sessionNumber <= 3;
+    return !isTeacherLocked(sessionNumber);
+  }
+
+  Future<void> _restoreSessionAccess(String userId) async {
+    if (!_databaseReady) return;
+    final snapshot = await _database.readSessionAccess(userId);
+    _teacherLocks.clear();
+    sessionAccessKnown = snapshot.isNotEmpty;
+    sessionAccessClassId = snapshot['class_id'] as String?;
+    sessionAccessSyncedAt =
+        DateTime.tryParse(snapshot['synced_at']?.toString() ?? '');
+    for (final row in (snapshot['rows'] as List? ?? const <Object>[])) {
+      if (row is Map) {
+        final number = (row['session_number'] as num?)?.toInt();
+        if (number != null && number >= 1 && number <= 8) {
+          _teacherLocks[number] =
+              row['is_locked'] == 1 || row['is_locked'] == true;
+        }
+      }
+    }
+    notifyListeners();
+  }
 
   bool get configured => BackendConfig.isConfigured;
   bool get hasLearnerIdentity => _client?.auth.currentUser != null;
+  String? get learnerId => _client?.auth.currentUser?.id;
 
   Future<Map<String, Object?>?> findLearnerProfile(String name) async {
     final client = _client;
@@ -60,10 +92,20 @@ class StudentSyncService extends ChangeNotifier {
     }
     if (configured) {
       _client = Supabase.instance.client;
+      final currentUser = _client!.auth.currentUser;
+      if (currentUser != null && _databaseReady) {
+        await _restoreSessionAccess(currentUser.id);
+      }
       _authSubscription = _client!.auth.onAuthStateChange.listen((event) {
         final user = event.session?.user;
         if (user != null) {
+          unawaited(_restoreSessionAccess(user.id));
           unawaited(_bindAndSync(user.id));
+        } else {
+          _teacherLocks.clear();
+          sessionAccessKnown = false;
+          sessionAccessClassId = null;
+          notifyListeners();
         }
       });
       _connectivitySubscription =
@@ -123,16 +165,7 @@ class StudentSyncService extends ChangeNotifier {
     User? user;
     try {
       user = client.auth.currentUser;
-      if (user == null) {
-        pendingCount = await _database.pendingMutationCount();
-        if (pendingCount == 0) {
-          phase = SyncPhase.local;
-          _syncRunning = false;
-          notifyListeners();
-          return;
-        }
-        user = await _ensureAnonymousLearner();
-      }
+      user ??= await _ensureAnonymousLearner();
     } on Object catch (error, stackTrace) {
       debugPrint('Learner authentication deferred: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -148,11 +181,39 @@ class StudentSyncService extends ChangeNotifier {
       return;
     }
     await _database.bindUnownedMutations(user.id);
+    await _restoreSessionAccess(user.id);
     phase = SyncPhase.syncing;
     lastError = null;
     notifyListeners();
 
     try {
+      final enrollment = await client
+          .from('class_enrollments')
+          .select('class_id')
+          .eq('student_id', user.id)
+          .order('enrolled_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      final classId = enrollment?['class_id']?.toString();
+      if (classId != null) {
+        final access = await client
+            .from('session_access')
+            .select('session_number,is_locked,revision,updated_at')
+            .eq('class_id', classId);
+        await _database.cacheSessionAccess(
+            user.id,
+            classId,
+            access
+                .map<Map<String, Object?>>((row) => <String, Object?>{...row})
+                .toList());
+        await _restoreSessionAccess(user.id);
+      } else {
+        await _database.clearSessionAccess(user.id);
+        _teacherLocks.clear();
+        sessionAccessKnown = false;
+        sessionAccessClassId = null;
+        notifyListeners();
+      }
       String? uploadError;
       final mutations = await _database.pendingMutations(user.id);
       for (final mutation in mutations) {

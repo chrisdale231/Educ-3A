@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/start_screen.dart';
+import 'screens/animated_splash_screen.dart';
 import 'services/app_state.dart';
 import 'services/audio_service.dart';
 import 'services/backend_config.dart';
@@ -48,16 +49,18 @@ class FluidScienceApp extends StatefulWidget {
 }
 
 class _FluidScienceAppState extends State<FluidScienceApp> {
+  bool _showStartScreen = false;
+
   @override
   void initState() {
     super.initState();
     widget.state.addListener(_refresh);
+  }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        widget.audio.start();
-      }
-    });
+  void _finishIntro() {
+    if (!mounted || _showStartScreen) return;
+    setState(() => _showStartScreen = true);
+    widget.audio.start();
   }
 
   void _refresh() {
@@ -87,9 +90,19 @@ class _FluidScienceAppState extends State<FluidScienceApp> {
         scaffoldBackgroundColor:
             light ? const Color(0xFFF5FBFF) : const Color(0xFF0B1D31),
       ),
-      home: StartScreen(
-        state: widget.state,
-        audio: widget.audio,
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 450),
+        child: _showStartScreen
+            ? StartScreen(
+                key: const ValueKey('start'),
+                state: widget.state,
+                audio: widget.audio,
+              )
+            : AnimatedSplashScreen(
+                key: const ValueKey('intro'),
+                soundOn: widget.state.soundOn,
+                onFinished: _finishIntro,
+              ),
       ),
     );
   }

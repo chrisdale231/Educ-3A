@@ -1,0 +1,16 @@
+export const colors = {
+  navy: '#062B50',
+  deep: '#063B70',
+  blue: '#007FC4',
+  bright: '#009FE8',
+  cyan: '#38CFEF',
+  light: '#D6F4FC',
+  background: '#F0F9FD',
+  white: '#FFFFFF',
+  text: '#092344',
+  muted: '#64748B',
+  success: '#16A34A',
+  warning: '#F59E0B',
+  error: '#EF4444',
+  border: '#CBE5F3',
+} as const;
