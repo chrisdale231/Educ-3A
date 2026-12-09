@@ -1,17 +1,44 @@
-                                             # BEACON Educational System
+<p align="center">
+  <img src="assets/images/beacon_logo.png" alt="BEACON Educational System Logo" width="160">
+</p>
 
-## Installation, Development, and User Guide
+<h1 align="center">BEACON Educational System</h1>
+<h2 align="center">Installation, Development, and User Guide</h2>
 
-**Platform:** Windows 11 development computer | Android student app | Windows teacher app  
-**Learning area:** Grade 11 Physics of Fluids  
-**Guide updated:** December 9, 2026
+<p align="center">
+  <b>Grade 11 Physics of Fluids Learning System</b>
+</p>
 
-BEACON consists of a Flutter/Dart student application and a React Native Windows teacher application. The system is designed to use SQLite for offline storage and Supabase (PostgreSQL) for centralized data synchronization.
+---
 
-This guide explains how to install the development tools, obtain the existing source code, run both applications, use Git, and test the learning and synchronization workflows. It is intended for beginners, developers, and project evaluators.
+## Project Information
 
-> **Important:** This guide is based on the previously recorded BEACON project configuration, not a fresh build of the current Codex workspace. The repository URL, exact current SDK versions, teacher-side environment configuration, and successful release builds must be verified against the latest source. Features described in the user guide are intended workflows; their availability depends on the implemented version.
+**Platform:** Windows 11 Development Computer | Android Student App | Windows Teacher App  
+**Learning Area:** Grade 11 Physics of Fluids  
 
+
+BEACON Educational System is an educational platform composed of a **Flutter/Dart student application** and a **React Native Windows teacher application**. The system is designed to support **offline learning workflows** using SQLite and **centralized data synchronization** using Supabase (PostgreSQL).
+
+This guide explains how to install the required development tools, obtain the source code, run both applications, use Git, and test the learning and synchronization workflows. It is intended for **beginners, developers, project evaluators, and system users**.
+
+---
+
+## Developers
+
+- **Chrisdale Arzaga**
+- **Clarisse Jade L. Batino**
+
+## Clients
+
+- **Precious Angela Jalop**
+- **Jenny Semillano**
+- **Gerlie Manulat**
+
+---
+
+> **Important:** This guide is based on the previously recorded BEACON project configuration, not a fresh build of the current Codex workspace. The repository URL, current SDK versions, teacher-side environment configuration, and successful release builds must still be verified against the latest source. Features described in this guide are intended workflows; their availability depends on the implemented version.
+
+---
 ## Table of Contents
 
 1. [Requirements](#1-system-requirements)
