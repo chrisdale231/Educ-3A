@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/images/beacon_logo.png" alt="BEACON Educational System Logo" width="160">
+  <img src="assets/images/Logo_start.png" alt="BEACON Educational System Logo" width="160">
 </p>
 
 <h1 align="center">BEACON Educational System</h1>
