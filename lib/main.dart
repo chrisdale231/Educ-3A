@@ -6,6 +6,7 @@ import 'screens/animated_splash_screen.dart';
 import 'services/app_state.dart';
 import 'services/audio_service.dart';
 import 'services/backend_config.dart';
+import 'services/student_sync_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,13 +49,26 @@ class FluidScienceApp extends StatefulWidget {
   State<FluidScienceApp> createState() => _FluidScienceAppState();
 }
 
-class _FluidScienceAppState extends State<FluidScienceApp> {
+class _FluidScienceAppState extends State<FluidScienceApp>
+    with WidgetsBindingObserver {
   bool _showStartScreen = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.state.addListener(_refresh);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final profilePhase = widget.state.sync.profilePhase;
+      if (profilePhase == SyncPhase.pending ||
+          profilePhase == SyncPhase.error) {
+        widget.state.sync.syncProfileNow();
+      }
+    }
   }
 
   void _finishIntro() {
@@ -69,6 +83,7 @@ class _FluidScienceAppState extends State<FluidScienceApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.state.removeListener(_refresh);
     widget.audio.dispose();
     super.dispose();

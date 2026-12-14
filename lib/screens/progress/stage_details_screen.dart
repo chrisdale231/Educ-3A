@@ -231,7 +231,7 @@ class StageDetailsScreen extends StatelessWidget {
                                     fontWeight: FontWeight.w900,
                                     color: textColor)),
                             const SizedBox(height: 8),
-                            for (final session in sessions.take(3)) ...[
+                            for (final session in sessions.take(4)) ...[
                               _activityCard(context, session, dark, color,
                                   textColor, muted),
                               const SizedBox(height: 8),

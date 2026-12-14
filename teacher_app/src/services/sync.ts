@@ -117,7 +117,7 @@ export async function syncTeacherChanges(): Promise<{
         uploadError ??= reason;
       }
     }
-    const [classes, studentDirectory, lessons, quizzes, questionRows, results, gameEvents, stageEvents, sessionAccess] =
+    const [classes, studentDirectory, lessons, quizzes, questionRows, results, assessmentEvents, stageEvents, sessionAccess] =
       await Promise.all([
         client
           .from('classes')
@@ -139,12 +139,12 @@ export async function syncTeacherChanges(): Promise<{
         client
           .from('submissions')
           .select(
-            'id,student_id,quiz_id,class_id,score,total,status,submitted_at,synced_at,profiles!submissions_student_id_fkey(display_name),quizzes(title)',
+            'id,client_submission_id,student_id,quiz_id,class_id,score,total,status,submitted_at,synced_at,profiles!submissions_student_id_fkey(display_name),quizzes(title,sessions(session_number))',
           )
           .order('synced_at', { ascending: false }),
         client.from('activity_events')
-          .select('id,student_id,class_id,session_id,score,total,payload,occurred_at,synced_at,activity_type,sessions(session_number)')
-          .eq('activity_type', 'game'),
+          .select('id,client_event_id,student_id,class_id,session_id,score,total,payload,occurred_at,synced_at,activity_type,sessions(session_number)')
+          .in('activity_type', ['game', 'simulation', 'quiz']),
         client.from('activity_events')
           .select('id,student_id,class_id,payload,occurred_at,sessions(session_number)')
           .eq('activity_type', 'concept'),
@@ -156,7 +156,7 @@ export async function syncTeacherChanges(): Promise<{
       studentDirectory.error ??
       lessons.error ??
       quizzes.error ?? questionRows.error ??
-      results.error ?? gameEvents.error ?? stageEvents.error;
+      results.error ?? assessmentEvents.error ?? stageEvents.error;
     const accessError = sessionAccess.error;
     if (pullError)
       return {
@@ -208,23 +208,47 @@ export async function syncTeacherChanges(): Promise<{
     const studentNames = new Map<string, string>(students.map(
       (row: {id: string; name: string}) => [row.id, row.name],
     ));
-    const quizResults = (results.data ?? []).map((row: Record<string, any>) => ({
-      ...row,
-      id: row.id,
-      activity: 'OWN',
-      session_number: undefined,
-    }));
-    const gameResults = (gameEvents.data ?? []).map((row: Record<string, any>) => {
+    const submittedAttemptIds = new Set((results.data ?? [])
+      .map((row: Record<string, any>) => row.client_submission_id).filter(Boolean));
+    const eventByAttempt = new Map((assessmentEvents.data ?? []).filter(
+      (row: Record<string, any>) => row.activity_type === 'quiz')
+      .map((row: Record<string, any>) => [row.client_event_id, row]));
+    const quizResults = (results.data ?? []).map((row: Record<string, any>) => {
+      const quiz = Array.isArray(row.quizzes) ? row.quizzes[0] : row.quizzes;
+      const session = Array.isArray(quiz?.sessions) ? quiz.sessions[0] : quiz?.sessions;
+      return {...row, id: row.id, activity: 'OWN', session_number: session?.session_number,
+        payload: eventByAttempt.get(row.client_submission_id)?.payload ?? {}};
+    });
+    const eventResults = (assessmentEvents.data ?? []).flatMap((row: Record<string, any>) => {
+      if (row.activity_type === 'quiz' && submittedAttemptIds.has(row.client_event_id)) return [];
+      if (row.score == null || (row.activity_type !== 'game' &&
+          (row.total == null || Number(row.total) <= 0))) return [];
       const sessionRow = Array.isArray(row.sessions) ? row.sessions[0] : row.sessions;
-      return {
+      const stage = String(row.payload?.stage ?? '').toLowerCase();
+      const activity = row.activity_type === 'game' ? 'CONQUER'
+        : row.activity_type === 'quiz' ? 'OWN'
+        : stage === 'actualize' ? 'ACTUALIZE' : 'EVOKE';
+      return [{
         id: row.id, student_id: row.student_id, class_id: row.class_id,
         score: row.score, total: row.total ?? row.payload?.total ?? 0,
         status: 'graded', submitted_at: row.occurred_at, synced_at: row.synced_at,
-        session_number: sessionRow?.session_number, activity: 'CONQUER',
+        session_number: sessionRow?.session_number, activity,
         profiles: {display_name: studentNames.get(row.student_id) ?? 'Student'},
-      };
+        payload: row.payload ?? {},
+      }];
     });
-    const allResults = [...quizResults, ...gameResults];
+    const allResults = [...quizResults, ...eventResults];
+    const activityRecords = (assessmentEvents.data ?? []).flatMap((row: Record<string, any>) => {
+      const sessionRow = Array.isArray(row.sessions) ? row.sessions[0] : row.sessions;
+      const sessionNumber = Number(sessionRow?.session_number);
+      if (!Number.isInteger(sessionNumber) || sessionNumber < 1 || sessionNumber > 8) return [];
+      const stage = row.activity_type === 'game' ? 'conquer'
+        : row.activity_type === 'quiz' ? 'own'
+        : String(row.payload?.stage ?? 'evoke').toLowerCase();
+      return [{id: row.id, student_id: row.student_id, class_id: row.class_id,
+        session_number: sessionNumber, stage, occurred_at: row.occurred_at,
+        payload: row.payload ?? {}}];
+    });
     const questionCounts = new Map<string, number>();
     for (const question of questionRows.data ?? []) {
       questionCounts.set(question.quiz_id, (questionCounts.get(question.quiz_id) ?? 0) + 1);
@@ -239,6 +263,7 @@ export async function syncTeacherChanges(): Promise<{
       quizzes: quizzesWithCounts,
       results: allResults,
       stageCompletions,
+      activityRecords,
     });
     await cacheSessionAccess(sessionAccess.data ?? []);
     await setTeacherCacheScope(owner, {
@@ -248,6 +273,7 @@ export async function syncTeacherChanges(): Promise<{
       quizzes: (quizzes.data ?? []).map(row => row.id),
       results: allResults.map(row => row.id),
       stageCompletions: stageCompletions.map(row => row.id),
+      activityRecords: activityRecords.map(row => row.id),
     });
     return { synced, error: uploadError };
   } catch (error) {

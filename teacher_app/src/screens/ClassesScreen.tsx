@@ -13,7 +13,7 @@ import {Table} from '../components/ui/DataTable';
 import {Row} from '../components/ui/DataTable';
 import {Donut} from '../components/ui/charts/DoughnutChart';
 import {InfoLine} from '../components/ui/InfoLine';
-import {average} from '../utils/dashboardUtils';
+import {average, scorePercent} from '../utils/dashboardUtils';
 import {sessionCompletionRate} from '../utils/stageProgress';
 import {colors as C} from '../theme/colors';
 import {sharedStyles} from '../theme/sharedStyles';
@@ -29,6 +29,7 @@ export function ClassesScreen({
   onNavigate,
   signedIn,
   onCreateClass,
+  onUpdateClass,
 }: {
   data: DashboardData;
   query: string;
@@ -40,8 +41,10 @@ export function ClassesScreen({
   onNavigate: (v: Page) => void;
   signedIn: boolean;
   onCreateClass: (name: string, grade: string, schoolYear: string) => Promise<string | undefined>;
+  onUpdateClass: (classId: string, name: string, grade: string) => Promise<string | undefined>;
 }) {
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingClassId, setEditingClassId] = useState<string>();
   const [className, setClassName] = useState('');
   const [grade, setGrade] = useState('11');
   const [schoolYear, setSchoolYear] = useState(() => {
@@ -53,10 +56,12 @@ export function ClassesScreen({
   const create = async () => {
     setCreateBusy(true);
     try {
-      const error = await onCreateClass(className, grade, schoolYear);
+      const error = editingClassId ? await onUpdateClass(editingClassId, className, grade) :
+        await onCreateClass(className, grade, schoolYear);
       setCreateError(error);
       if (!error) {
         setCreateOpen(false);
+        setEditingClassId(undefined);
         setClassName('');
       }
     } catch (error) {
@@ -72,6 +77,8 @@ export function ClassesScreen({
     s => s.classId === selected?.id,
   );
   const classProgress = average(classStudents.map(s => s.completion));
+  const classAccuracy = average(data.results.filter(result => result.classId === selected?.id &&
+    result.activity === 'OWN' && result.status === 'graded' && result.total > 0).map(scorePercent));
   return (
     <View style={S.pageBody}>
       <Metrics
@@ -98,6 +105,7 @@ export function ClassesScreen({
         />
         <Button label="＋ Add Class" disabled={!signedIn} onPress={() => {
           setCreateError(undefined);
+          setEditingClassId(undefined);
           setCreateOpen(true);
         }} />
       </View>
@@ -152,6 +160,13 @@ export function ClassesScreen({
               <InfoLine label="Adviser" value="Not set" />
               <InfoLine label="Subject" value="Physics of Fluids" />
               <InfoLine label="Grade Level" value={selected.gradeLevel} />
+              <Button label="Edit Class" disabled={!signedIn} onPress={() => {
+                setClassName(selected.name);
+                setGrade(selected.gradeLevel);
+                setEditingClassId(selected.id);
+                setCreateError(undefined);
+                setCreateOpen(true);
+              }} />
               <InfoLine label="Class Schedule" value="Not set" />
               <InfoLine
                 label="Enrolled Learners"
@@ -161,6 +176,7 @@ export function ClassesScreen({
                 label="Average Progress"
                 value={classProgress === undefined ? '—' : `${classProgress}%`}
               />
+              <InfoLine label="Assessment Average" value={classAccuracy === undefined ? '—' : `${classAccuracy}%`} />
               <View style={S.inline}>
                 <Button
                   label="View Learners"
@@ -186,9 +202,9 @@ export function ClassesScreen({
                   </Text>
                   <Text style={S.muted}>
                     Overall average:{' '}
-                    {progressAverage === undefined
+                    {classProgress === undefined
                       ? '—'
-                      : `${progressAverage}%`}
+                      : `${classProgress}%`}
                   </Text>
                 </View>
               </View>
@@ -215,17 +231,17 @@ export function ClassesScreen({
         onRequestClose={() => setCreateOpen(false)}>
         <View style={S.modalBackdrop}>
           <View style={S.modalCard}>
-            <Text style={S.modalTitle}>Add Class</Text>
+            <Text style={S.modalTitle}>{editingClassId ? 'Edit Class' : 'Add Class'}</Text>
             <TextInput accessibilityLabel="Class name" placeholder="Class / Section"
               value={className} onChangeText={setClassName} style={S.modalInput} />
             <TextInput accessibilityLabel="Grade level" placeholder="Grade level"
               value={grade} onChangeText={setGrade} style={S.modalInput} />
-            <TextInput accessibilityLabel="School year" placeholder="School year (YYYY-YYYY)"
-              value={schoolYear} onChangeText={setSchoolYear} style={S.modalInput} />
+            {!editingClassId && <TextInput accessibilityLabel="School year" placeholder="School year (YYYY-YYYY)"
+              value={schoolYear} onChangeText={setSchoolYear} style={S.modalInput} />}
             {createError ? <Text style={S.modalError}>{createError}</Text> : null}
             <View style={S.modalActions}>
               <Button label="Cancel" onPress={() => setCreateOpen(false)} />
-              <Button label={createBusy ? 'Creating…' : 'Create Class'}
+              <Button label={createBusy ? 'Saving…' : editingClassId ? 'Save Class' : 'Create Class'}
                 onPress={create} disabled={createBusy} primary />
             </View>
           </View>

@@ -121,7 +121,7 @@ void main() {
     });
   }
 
-  testWidgets('Begin details reflects saved steps and hides later sessions',
+  testWidgets('Begin details reflects saved steps and includes Session 4',
       (tester) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
@@ -147,7 +147,7 @@ void main() {
     await tester.pump();
     expect(find.text('Begin'), findsOneWidget);
 
-    expect(find.text('Session 4 · Concept lesson'), findsNothing);
+    expect(find.text('Session 4 · Concept lesson'), findsOneWidget);
 
     final open = find.text('Session 1 · Concept lesson');
     await tester.ensureVisible(open);
@@ -156,6 +156,41 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(ConceptScreen), findsOneWidget);
+  });
+
+  testWidgets('each learning stage lists its Session 4 activity',
+      (tester) async {
+    tester.view.physicalSize = const Size(600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = AppState();
+    final audio = _SilentAudioService(state);
+    for (final (page, label) in <(Widget, String)>[
+      (BeginDetailsScreen(state: state, audio: audio), 'Concept lesson'),
+      (EvokeDetailsScreen(state: state, audio: audio), 'Interactive simulation'),
+      (ActualizeDetailsScreen(state: state, audio: audio), 'Guided activity'),
+      (ConquerDetailsScreen(state: state, audio: audio), 'Game challenge'),
+      (OwnDetailsScreen(state: state, audio: audio), 'Quiz'),
+    ]) {
+      await tester.pumpWidget(MaterialApp(home: page));
+      expect(find.text('Session 4 · $label'), findsOneWidget);
+    }
+  });
+
+  testWidgets('Learning Sessions shows the Session 4 card', (tester) async {
+    tester.view.physicalSize = const Size(600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = AppState();
+    final audio = _SilentAudioService(state);
+    await tester.pumpWidget(
+        MaterialApp(home: ProgressScreen(state: state, audio: audio)));
+    await tester.ensureVisible(find.text('Learning Sessions'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(
+        'Play Session 4, Practice and Problem Solving'), findsOneWidget);
   });
 
   for (final entry in <(Widget Function(AppState, AudioService), Type)>[

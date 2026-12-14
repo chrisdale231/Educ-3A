@@ -1,115 +1,16 @@
 import 'package:flutter/material.dart';
 import '../../../services/app_state.dart';
 import '../../../services/audio_service.dart';
-import '../../../widgets/source_question_screen.dart';
 import '../../../widgets/source_question.dart';
-import 'quiz_screen.dart';
+import 'conquer_cargo_screen.dart';
 
 class GameScreen extends StatelessWidget {
   const GameScreen({super.key, required this.state, required this.audio});
   final AppState state;
   final AudioService audio;
   @override
-  Widget build(BuildContext context) => SourceQuestionScreen(
-        sessionNumber: 4,
-        game: true,
-        questions: conquerQuestions,
-        state: state,
-        audio: audio,
-        nextStage: QuizScreen(state: state, audio: audio),
-        title: 'Float or Sink Detective: Multi-Fluid Cargo Sorter',
-        stimulusBuilder: (context, index) => _CargoSorter(
-          key: ValueKey('cargo-$index'),
-          index: index,
-          language: state.languageCode,
-        ),
-      );
-}
-
-/// A movable crate lets learners make a visual prediction before choosing the
-/// matching calculation in the source question below.
-class _CargoSorter extends StatefulWidget {
-  const _CargoSorter({super.key, required this.index, required this.language});
-  final int index;
-  final String language;
-
-  @override
-  State<_CargoSorter> createState() => _CargoSorterState();
-}
-
-class _CargoSorterState extends State<_CargoSorter> {
-  bool onDeck = true;
-
-  static const masses = [340, 340, 440, 525, 606];
-  static const volumes = [500, 400, 500, 500, 600];
-  static const fluids = [
-    'Gasoline',
-    'Rubbing alcohol',
-    'Cooking oil',
-    'Pure water',
-    'Seawater',
-  ];
-
-  String tr(String en, String tl, String ceb) => widget.language == 'tl'
-      ? tl
-      : widget.language == 'ceb'
-          ? ceb
-          : en;
-
-  @override
-  Widget build(BuildContext context) => Column(
-        children: [
-          Text(
-              '${masses[widget.index]} g ÷ ${volumes[widget.index]} cm³ · ${fluids[widget.index]}'),
-          const SizedBox(height: 6),
-          Container(
-            height: 130,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFE7F9FF),
-                  Color(0xFF37C7F7),
-                  Color(0xFF07519D)
-                ],
-              ),
-            ),
-            child: Stack(
-              children: [
-                AnimatedAlign(
-                  alignment:
-                      onDeck ? const Alignment(0, -.7) : const Alignment(0, .7),
-                  duration: const Duration(milliseconds: 350),
-                  child: const Icon(Icons.inventory_2_rounded,
-                      size: 46, color: Color(0xFFCC8744)),
-                ),
-                Align(
-                  alignment: Alignment.topLeft,
-                  child: TextButton(
-                    onPressed: () => setState(() => onDeck = true),
-                    child: Text(
-                        tr('Surface Deck', 'Surface Deck', 'Surface Deck')),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.bottomLeft,
-                  child: TextButton(
-                    onPressed: () => setState(() => onDeck = false),
-                    child: Text(tr('Deep Hold', 'Deep Hold', 'Deep Hold')),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Text(tr(
-              'Tap a destination, then select your calculated answer.',
-              'Pumili ng lugar, saka piliin ang nakuwentang sagot.',
-              'Pilia ang dapit, dayon pilia ang nakuwentang tubag.')),
-        ],
-      );
+  Widget build(BuildContext context) => ConquerCargoScreen(
+      state: state, audio: audio, questions: conquerQuestions);
 }
 
 const conquerQuestions = <SourceQuestion>[

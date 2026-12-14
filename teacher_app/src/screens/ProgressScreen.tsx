@@ -9,7 +9,8 @@ import {ProgressBar} from '../components/ui/ProgressBar';
 import {Empty} from '../components/ui/EmptyState';
 import {Cell, Row, Table} from '../components/ui/DataTable';
 import {Bars} from '../components/ui/charts/BarChart';
-import {overallProgress, sessionCompletionRate, sessionProgress} from '../utils/stageProgress';
+import {overallProgress, requiredStages, sessionCompletionRate, sessionProgress, stageCompleted} from '../utils/stageProgress';
+import {learnersNeedingPractice} from '../utils/practice';
 import {colors as C} from '../theme/colors';
 import {sharedStyles} from '../theme/sharedStyles';
 
@@ -47,7 +48,7 @@ export function ProgressScreen({data, selected, setSelected, classFilter,
       {icon: '', value: average === undefined ? '—' : `${average}%`, label: 'Average Progress'},
       {icon: '', value: complete, label: 'Completed Learners'},
       {icon: '', value: inProgress, label: 'In-Progress Learners'},
-      {icon: '', value: '—', label: 'Need Practice · unavailable'},
+      {icon: '', value: learnersNeedingPractice(data, filtered.map(s => s.id), selectedSession || undefined).length, label: 'Need Practice (latest quiz <70%)'},
     ]} />
     <View style={S.twoColumns}>
       <Panel title="Student Progress" style={S.wideColumn}>
@@ -91,6 +92,12 @@ export function ProgressScreen({data, selected, setSelected, classFilter,
             </View>;
           })}
         </Panel>
+        {selected && selectedSession > 0 && <Panel title={`${selected.name} · Session ${selectedSession} Activities`}>
+          {requiredStages.map(stage => <View key={stage} style={S.learningRow}>
+            <Text style={S.learningName}>{stage.toUpperCase()}</Text>
+            <Text style={S.smallBold}>{stageCompleted(data, selected.id, selectedSession, stage) ? 'Complete' : 'Incomplete'}</Text>
+          </View>)}
+        </Panel>}
       </View>
     </View>
   </View>;

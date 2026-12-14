@@ -54,7 +54,8 @@ beforeEach(() => {
     select: () => table === 'submissions'
       ? { order: () => Promise.resolve({ data: [], error: null }) }
       : table === 'activity_events'
-      ? { eq: () => Promise.resolve({ data: [], error: null }) }
+      ? { eq: () => Promise.resolve({ data: [], error: null }),
+          in: () => Promise.resolve({ data: [], error: null }) }
       : Promise.resolve({ data: [], error: null }),
   }));
 });
@@ -137,7 +138,8 @@ test('uses authorized enrollment rows and deduplicates stage events', async () =
         {class_id: 'other-class', student_id: 'learner-2',
           profiles: {id: 'learner-2', display_name: 'Other Learner'}, classes: {name: 'Other'}},
       ], error: null});
-      if (table === 'activity_events') return {eq: (_field: string, type: string) =>
+      if (table === 'activity_events') return {in: () =>
+        Promise.resolve({data: [], error: null}), eq: (_field: string, type: string) =>
         Promise.resolve({data: type === 'concept' ? [
           {id: 'stage-1', student_id: 'learner-1', class_id: 'class-1',
             payload: {stage: 'begin'}, occurred_at: '2026-12-08T00:00:00Z',
@@ -159,4 +161,46 @@ test('uses authorized enrollment rows and deduplicates stage events', async () =
       expect.objectContaining({id: 'stage-1', stage: 'begin'}),
     ]),
   }));
+});
+
+test('imports scored stage attempts and does not count a quiz twice', async () => {
+  dbPending.mockResolvedValue([]);
+  (client.from as jest.Mock).mockImplementation((table: string) => ({
+    select: () => {
+      if (table === 'classes') return Promise.resolve({data: [{id: 'class-1'}], error: null});
+      if (table === 'class_enrollments') return Promise.resolve({data: [{
+        class_id: 'class-1', student_id: 'learner-1',
+        profiles: {id: 'learner-1', display_name: 'Learner'}, classes: {name: 'Class 1'},
+      }], error: null});
+      if (table === 'submissions') return {order: () => Promise.resolve({data: [{
+        id: 'submission-1', client_submission_id: 'quiz-attempt-1',
+        student_id: 'learner-1', class_id: 'class-1', score: 8, total: 10,
+        quizzes: {title: 'Quiz 2', sessions: {session_number: 2}},
+      }], error: null})};
+      if (table === 'activity_events') return {
+        in: () => Promise.resolve({data: [
+          {id: 'event-quiz', client_event_id: 'quiz-attempt-1', activity_type: 'quiz',
+            student_id: 'learner-1', class_id: 'class-1', score: 8, total: 10,
+            sessions: {session_number: 2}},
+          {id: 'event-evoke', activity_type: 'simulation', payload: {stage: 'evoke'},
+            student_id: 'learner-1', class_id: 'class-1', score: 3, total: 4,
+            sessions: {session_number: 2}},
+          {id: 'event-actualize', activity_type: 'simulation', payload: {stage: 'actualize'},
+            student_id: 'learner-1', class_id: 'class-1', score: 2, total: 3,
+            sessions: {session_number: 2}},
+        ], error: null}),
+        eq: () => Promise.resolve({data: [], error: null}),
+      };
+      return Promise.resolve({data: [], error: null});
+    },
+  }));
+  const result = await syncTeacherChanges();
+  expect(result.error).toBeUndefined();
+  const cached = (cacheRemoteData as jest.Mock).mock.calls[0][0];
+  expect(cached.results).toHaveLength(3);
+  expect(cached.results).toEqual(expect.arrayContaining([
+    expect.objectContaining({id: 'submission-1', activity: 'OWN', session_number: 2}),
+    expect.objectContaining({id: 'event-evoke', activity: 'EVOKE'}),
+    expect.objectContaining({id: 'event-actualize', activity: 'ACTUALIZE'}),
+  ]));
 });

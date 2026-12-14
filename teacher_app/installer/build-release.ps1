@@ -2,8 +2,8 @@ param([string]$CertificateThumbprint)
 
 $ErrorActionPreference = 'Stop'
 $appRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$dist = Join-Path $appRoot 'dist\windows'
-$packageDir = Join-Path $dist 'Package'
+$internal = Join-Path $appRoot 'build\windows-release'
+$packageDir = Join-Path $internal 'packages'
 $solution = Join-Path $appRoot 'windows\BeaconTeacher.sln'
 $manifestPath = Join-Path $appRoot 'windows\BeaconTeacher.Package\Package.appxmanifest'
 [xml]$manifest = Get-Content -LiteralPath $manifestPath
@@ -21,14 +21,19 @@ if (-not (Test-Path -LiteralPath $msbuild)) {
 if (-not (Test-Path -LiteralPath $msbuild)) { throw 'Visual Studio MSBuild was not found.' }
 
 if (-not $CertificateThumbprint) {
+  $previousPublicCert = Join-Path $internal 'certificates\BEACON-Teacher-Publisher.cer'
+  if (Test-Path -LiteralPath $previousPublicCert) {
+    $CertificateThumbprint = ([Security.Cryptography.X509Certificates.X509Certificate2]::new($previousPublicCert)).Thumbprint
+  }
+}
+if (-not $CertificateThumbprint) {
   $certificate = Get-ChildItem Cert:\CurrentUser\My |
     Where-Object { $_.Subject -eq 'CN=Chrisdale' -and $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date) -and
       ($_.EnhancedKeyUsageList.ObjectId -contains '1.3.6.1.5.5.7.3.3') } |
     Sort-Object NotAfter -Descending | Select-Object -First 1
   if ($certificate) { $CertificateThumbprint = $certificate.Thumbprint }
-} else {
-  $certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
 }
+$certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction SilentlyContinue
 if (-not $certificate -or -not $certificate.HasPrivateKey) {
   throw "A code-signing certificate with private key is required in CurrentUser\My ($CertificateThumbprint)."
 }
@@ -61,7 +66,8 @@ if ([version]$builtManifest.Package.Identity.Version -ne $expectedVersion -or
     $builtManifest.Package.Identity.Publisher -ne 'CN=Chrisdale') {
   throw 'The built MSIX version or identity does not match the release manifest.'
 }
-Export-Certificate -Cert $certificate -FilePath (Join-Path $dist 'BEACON-Teacher-Publisher.cer') -Force | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $internal 'certificates') | Out-Null
+Export-Certificate -Cert $certificate -FilePath (Join-Path $internal 'certificates\BEACON-Teacher-Publisher.cer') -Force | Out-Null
 
 $sdk = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64'
 $signtool = Join-Path $sdk 'signtool.exe'
@@ -84,4 +90,4 @@ if (-not $signed.SignerCertificate -or $signed.SignerCertificate.Thumbprint -ne 
   throw 'Package signer does not match the selected code-signing certificate.'
 }
 Write-Host "Signed package: $($package.FullName)"
-Write-Host "Public certificate: $(Join-Path $dist 'BEACON-Teacher-Publisher.cer')"
+Write-Host "Public certificate: $(Join-Path $internal 'certificates\BEACON-Teacher-Publisher.cer')"

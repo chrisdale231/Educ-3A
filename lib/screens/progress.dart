@@ -598,7 +598,7 @@ class _LearningSets extends StatelessWidget {
                 crossAxisSpacing: 9,
                 mainAxisSpacing: 9,
               ),
-              itemCount: 3,
+              itemCount: 4,
               itemBuilder: (context, index) {
                 final sessionIndex = index;
                 final available = state.sync.canOpenSession(sessionIndex + 1);

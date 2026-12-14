@@ -168,7 +168,7 @@ class SessionsScreen extends StatelessWidget {
                                   mainAxisSpacing: rowSpacing,
                                   childAspectRatio: 2098 / 749,
                                 ),
-                                itemCount: 3,
+                                itemCount: 4,
                                 itemBuilder: (BuildContext context, int index) {
                                   final _SessionDay day = _days[index];
                                   final teacherLocked =

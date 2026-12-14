@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:physics_of_fluids/screens/profile.dart';
 import 'package:physics_of_fluids/services/app_state.dart';
 import 'package:physics_of_fluids/services/audio_service.dart';
+import 'package:physics_of_fluids/services/student_sync_service.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -19,6 +20,63 @@ class _SilentAudioService extends AudioService {
 }
 
 void main() {
+  for (final (code, title, button) in [
+    ('en', 'Data Synchronization', 'Sync Now'),
+    ('tl', 'Pag-synchronize ng Data', 'I-sync Ngayon'),
+    ('ceb', 'Pag-sync sa Data', 'I-sync Karon'),
+  ]) {
+    testWidgets('profile sync labels use $code', (tester) async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final state = AppState()
+        ..learnerName = 'Ari'
+        ..learnerAge = 16
+        ..learnerGradeLevel = '11'
+        ..learnerSection = 'A'
+        ..languageCode = code;
+      final audio = _SilentAudioService(state);
+      addTearDown(audio.dispose);
+      await tester.pumpWidget(
+          MaterialApp(home: LearnerProfileScreen(state: state, audio: audio)));
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(button), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('offline profile stays pending after manual retry',
+      (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = AppState()
+      ..learnerName = 'Ari'
+      ..learnerAge = 16
+      ..learnerGradeLevel = '11'
+      ..learnerSection = 'A';
+    state.sync
+      ..connectionOnline = false
+      ..markProfilePending();
+    final audio = _SilentAudioService(state);
+    addTearDown(audio.dispose);
+    await tester.pumpWidget(
+        MaterialApp(home: LearnerProfileScreen(state: state, audio: audio)));
+    expect(state.sync.profilePhase, SyncPhase.pending);
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-sync-now')));
+    await tester.tap(find.byKey(const ValueKey('profile-sync-now')));
+    await tester.pump();
+    expect(state.sync.profilePhase, SyncPhase.pending);
+    expect(find.textContaining('Pending Sync'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('phone profile shows saved values and saves edits',
       (tester) async {
     SharedPreferencesAsyncPlatform.instance =

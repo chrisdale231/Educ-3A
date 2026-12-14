@@ -8,7 +8,7 @@ import {colors as C} from '../../theme/colors';
 import {sharedStyles} from '../../theme/sharedStyles';
 
 export type TeacherHeaderProps = Parameters<typeof TeacherHeader>[0];
-export function TeacherHeader({page,small,props,accountOpen,setAccountOpen,email,setEmail,password,setPassword,name,setName,confirmPassword,setConfirmPassword,registering,setRegistering,authError,authNotice,authBusy,signIn,register}:{page:Page;small:boolean;props:TeacherInterfaceProps;accountOpen:boolean;setAccountOpen:(value:boolean)=>void;email:string;setEmail:(value:string)=>void;password:string;setPassword:(value:string)=>void;name:string;setName:(value:string)=>void;confirmPassword:string;setConfirmPassword:(value:string)=>void;registering:boolean;setRegistering:(value:boolean)=>void;authError?:string;authNotice?:string;authBusy:boolean;signIn:()=>Promise<void>;register:()=>Promise<void>}) {
+export function TeacherHeader({page,small,props,accountOpen,setAccountOpen,email,setEmail,password,setPassword,name,setName,confirmPassword,setConfirmPassword,invitation,setInvitation,registering,setRegistering,authError,authNotice,authBusy,signIn,register}:{page:Page;small:boolean;props:TeacherInterfaceProps;accountOpen:boolean;setAccountOpen:(value:boolean)=>void;email:string;setEmail:(value:string)=>void;password:string;setPassword:(value:string)=>void;name:string;setName:(value:string)=>void;confirmPassword:string;setConfirmPassword:(value:string)=>void;invitation:string;setInvitation:(value:string)=>void;registering:boolean;setRegistering:(value:boolean)=>void;authError?:string;authNotice?:string;authBusy:boolean;signIn:()=>Promise<void>;register:()=>Promise<void>}) {
   const syncFailed = /offline|failed|error|download failed/i.test(props.message);
   return (
 <View style={S.header}>
@@ -86,6 +86,17 @@ export function TeacherHeader({page,small,props,accountOpen,setAccountOpen,email
                     ) : (
                       <>
                         <Text style={S.panelTitle}>{registering ? 'Create teacher account' : 'Teacher sign in'}</Text>
+                        {registering && (
+                          <TextInput
+                            accessibilityLabel="Teacher invitation code"
+                            placeholder="Teacher invitation code"
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            value={invitation}
+                            onChangeText={setInvitation}
+                            style={S.input}
+                          />
+                        )}
                         {registering && (
                           <TextInput
                             accessibilityLabel="Full name"

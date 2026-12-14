@@ -22,6 +22,7 @@ const schema = [
   `CREATE INDEX IF NOT EXISTS sync_outbox_state_idx ON sync_outbox(state, created_at)`,
   `CREATE TABLE IF NOT EXISTS sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS stage_completions (id TEXT PRIMARY KEY, student_id TEXT NOT NULL, class_id TEXT NOT NULL, session_number INTEGER NOT NULL, stage TEXT NOT NULL, completed_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS activity_records (id TEXT PRIMARY KEY, student_id TEXT NOT NULL, class_id TEXT NOT NULL, session_number INTEGER NOT NULL, stage TEXT NOT NULL, occurred_at TEXT NOT NULL, payload TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS session_access (class_id TEXT NOT NULL, session_number INTEGER NOT NULL CHECK(session_number BETWEEN 1 AND 8), locked INTEGER NOT NULL CHECK(locked IN (0,1)), revision INTEGER NOT NULL DEFAULT 0, remote_revision INTEGER NOT NULL DEFAULT 0, sync_status TEXT NOT NULL DEFAULT 'pending', updated_at TEXT NOT NULL, PRIMARY KEY(class_id,session_number))`,
 ];
 
@@ -54,7 +55,7 @@ export async function openTeacherDatabase(): Promise<void> {
       await database.executeSqlAsync(`ALTER TABLE ${table} ADD COLUMN class_id TEXT NOT NULL DEFAULT ''`, []);
     }
   }
-  await database.executeSqlAsync('PRAGMA user_version=3', []);
+  await database.executeSqlAsync('PRAGMA user_version=4', []);
 }
 
 async function ensureStudentColumns(d: Database): Promise<void> {
@@ -89,6 +90,7 @@ async function ensureResultColumns(d: Database): Promise<void> {
     ['activity', `TEXT NOT NULL DEFAULT 'OWN'`],
     ['submitted_at', `TEXT NOT NULL DEFAULT ''`],
     ['status', `TEXT NOT NULL DEFAULT 'graded'`],
+    ['payload', `TEXT NOT NULL DEFAULT '{}'`],
   ];
   for (const [name, definition] of additions) {
     if (!existing.has(name)) await d.executeSqlAsync(
@@ -138,7 +140,7 @@ export async function loadDashboard(): Promise<DashboardData> {
   ).rows;
   const results = (
     await d.executeSqlAsync(
-      `SELECT r.id,COALESCE(s.name,r.student_name) student_name,COALESCE(q.title,r.quiz_title) quiz_title,r.score,r.total,r.synced_at,r.student_id,r.quiz_id,r.class_id,COALESCE(r.session_number,q.session_number) session_number,r.activity,r.submitted_at,r.status FROM results r LEFT JOIN students s ON s.id=r.student_id LEFT JOIN quizzes q ON q.id=r.quiz_id ORDER BY r.submitted_at DESC,r.synced_at DESC`,
+      `SELECT r.id,COALESCE(s.name,r.student_name) student_name,COALESCE(q.title,r.quiz_title) quiz_title,r.score,r.total,r.synced_at,r.student_id,r.quiz_id,r.class_id,COALESCE(r.session_number,q.session_number) session_number,r.activity,r.submitted_at,r.status,r.payload FROM results r LEFT JOIN students s ON s.id=r.student_id LEFT JOIN quizzes q ON q.id=r.quiz_id ORDER BY r.submitted_at DESC,r.synced_at DESC`,
       [],
     )
   ).rows;
@@ -147,6 +149,9 @@ export async function loadDashboard(): Promise<DashboardData> {
       `SELECT id,student_id,class_id,session_number,stage,completed_at FROM stage_completions`, [],
     )
   ).rows;
+  const activityRecords = (await d.executeSqlAsync(
+    `SELECT id,student_id,class_id,session_number,stage,occurred_at,payload FROM activity_records ORDER BY occurred_at DESC`, [],
+  )).rows;
   const dashboard: DashboardData = {
     classes: (classes as Row[]).map(row => ({
       id: String(row.id),
@@ -203,15 +208,22 @@ export async function loadDashboard(): Promise<DashboardData> {
       activity: String(row.activity ?? 'OWN'),
       submittedAt: String(row.submitted_at ?? ''),
       status: String(row.status ?? 'graded'),
+      payload: parsePayload(row.payload),
     })),
     stageCompletions: (stageCompletions as Row[]).map(row => ({
       id: String(row.id), studentId: String(row.student_id),
       classId: String(row.class_id), sessionNumber: Number(row.session_number),
       stage: String(row.stage), completedAt: String(row.completed_at),
     })),
+    activityRecords: (activityRecords as Row[]).map(row => ({
+      id: String(row.id), studentId: String(row.student_id),
+      classId: String(row.class_id), sessionNumber: Number(row.session_number),
+      stage: String(row.stage), occurredAt: String(row.occurred_at),
+      payload: parsePayload(row.payload),
+    })),
   };
   if (!scope) return {
-    classes: [], students: [], lessons: [], sessionAccess: [], quizzes: [], results: [], stageCompletions: [],
+    classes: [], students: [], lessons: [], sessionAccess: [], quizzes: [], results: [], stageCompletions: [], activityRecords: [],
   };
   const ids = (kind: keyof TeacherCacheScope) => new Set(scope[kind]);
   const allowedClasses = ids('classes');
@@ -224,6 +236,8 @@ export async function loadDashboard(): Promise<DashboardData> {
     results: dashboard.results.filter(row => ids('results').has(row.id)),
     stageCompletions: dashboard.stageCompletions.filter(row =>
       new Set(scope.stageCompletions ?? []).has(row.id)),
+    activityRecords: dashboard.activityRecords.filter(row =>
+      new Set(scope.activityRecords ?? []).has(row.id)),
   };
 }
 
@@ -234,6 +248,7 @@ type TeacherCacheScope = {
   quizzes: string[];
   results: string[];
   stageCompletions?: string[];
+  activityRecords?: string[];
 };
 
 export async function getTeacherCacheOwner(): Promise<string | undefined> {
@@ -476,6 +491,7 @@ export async function cacheRemoteData(remote: {
   quizzes?: Array<Record<string, any>>;
   results?: Array<Record<string, any>>;
   stageCompletions?: Array<Record<string, any>>;
+  activityRecords?: Array<Record<string, any>>;
 }): Promise<void> {
   const d = await db();
   if (remote.classes !== undefined) {
@@ -588,17 +604,17 @@ export async function cacheRemoteData(remote: {
       : item.profiles;
     const quiz = Array.isArray(item.quizzes) ? item.quizzes[0] : item.quizzes;
     await d.executeSqlAsync(
-      `INSERT INTO results(id,student_name,quiz_title,score,total,synced_at,student_id,quiz_id,class_id,session_number,activity,submitted_at,status)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+      `INSERT INTO results(id,student_name,quiz_title,score,total,synced_at,student_id,quiz_id,class_id,session_number,activity,submitted_at,status,payload)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
        student_name=excluded.student_name,quiz_title=excluded.quiz_title,score=excluded.score,total=excluded.total,
        synced_at=excluded.synced_at,student_id=excluded.student_id,quiz_id=excluded.quiz_id,class_id=excluded.class_id,
-       session_number=excluded.session_number,activity=excluded.activity,submitted_at=excluded.submitted_at,status=excluded.status`,
+       session_number=excluded.session_number,activity=excluded.activity,submitted_at=excluded.submitted_at,status=excluded.status,payload=excluded.payload`,
       [item.id, profile?.display_name ?? 'Student',
-        item.activity === 'CONQUER' ? `Session ${item.session_number ?? '?'} — CONQUER` : quiz?.title ?? 'Quiz',
+        item.activity !== 'OWN' ? `Session ${item.session_number ?? '?'} — ${item.activity}` : quiz?.title ?? 'Quiz',
         item.score, item.total ?? 0, item.synced_at,
         item.student_id ?? '', item.quiz_id ?? '', item.class_id ?? '',
         item.session_number ?? null, item.activity ?? 'OWN',
-        item.submitted_at ?? item.synced_at, item.status ?? 'graded'],
+        item.submitted_at ?? item.synced_at, item.status ?? 'graded', JSON.stringify(item.payload ?? {})],
     );
   }
   for (const item of remote.stageCompletions ?? []) {
@@ -611,6 +627,24 @@ export async function cacheRemoteData(remote: {
         item.stage, item.completed_at],
     );
   }
+  for (const item of remote.activityRecords ?? []) {
+    await d.executeSqlAsync(
+      `INSERT INTO activity_records(id,student_id,class_id,session_number,stage,occurred_at,payload)
+       VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+       student_id=excluded.student_id,class_id=excluded.class_id,session_number=excluded.session_number,
+       stage=excluded.stage,occurred_at=excluded.occurred_at,payload=excluded.payload`,
+      [item.id, item.student_id, item.class_id, item.session_number,
+        item.stage, item.occurred_at, JSON.stringify(item.payload ?? {})],
+    );
+  }
+}
+
+function parsePayload(value: string | number | null): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(String(value ?? '{}'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown> : {};
+  } catch { return {}; }
 }
 
 export const teacherDatabaseFile = databasePath;

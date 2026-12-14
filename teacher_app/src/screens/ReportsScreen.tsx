@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {DownloadDirectoryPath, writeFile} from '@dr.pogodin/react-native-fs';
 import type {DashboardData} from '../types';
 import {Button} from '../components/ui/Button';
 import {Select} from '../components/ui/Dropdown';
@@ -11,6 +12,8 @@ import {Bars} from '../components/ui/charts/BarChart';
 import {InfoLine} from '../components/ui/InfoLine';
 import {average, scorePercent} from '../utils/dashboardUtils';
 import {sessionCompletionRate, sessionProgress} from '../utils/stageProgress';
+import {learnersNeedingPractice} from '../utils/practice';
+import {reportCsv} from '../utils/reports';
 import {colors as C} from '../theme/colors';
 import {sharedStyles} from '../theme/sharedStyles';
 
@@ -35,6 +38,9 @@ export function ReportsScreen({data, type, setType, classFilter, setClassFilter,
   sessionScores: Array<number | undefined>;
 }) {
   const [dateFilter, setDateFilter] = useState('All Dates');
+  const [generated, setGenerated] = useState<string[]>([]);
+  const [reportMessage, setReportMessage] = useState<string>();
+  const [generating, setGenerating] = useState(false);
   const classId = data.classes.find(item => item.name === classFilter)?.id;
   const sessionNumber = Number(/^Session ([1-8])$/.exec(sessionFilter)?.[1] ?? 0);
   const cutoff = new Date();
@@ -64,6 +70,25 @@ export function ReportsScreen({data, type, setType, classFilter, setClassFilter,
   const completion = Array.from({length: 8}, (_, index) =>
     sessionNumber && sessionNumber !== index + 1 ? undefined : sessionCompletionRate(
       data, students.map(student => student.id), index + 1));
+  const generate = async () => {
+    if (!DownloadDirectoryPath) {
+      setReportMessage('The Windows Downloads folder is unavailable.');
+      return;
+    }
+    setGenerating(true);
+    try {
+      const fileName = `BEACON-${type.replace(/\s+/g, '-')}-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
+      const path = `${DownloadDirectoryPath}\\${fileName}`;
+      await writeFile(path, reportCsv(data, type, classId, sessionNumber || undefined,
+        dateFilter === 'All Dates' ? undefined : cutoff), 'utf8');
+      setGenerated(previous => [path, ...previous]);
+      setReportMessage(`Saved report to ${path}`);
+    } catch (error) {
+      setReportMessage(`Report generation failed: ${String(error)}`);
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   return <View style={S.pageBody}>
     <View style={S.controls}>
@@ -76,12 +101,13 @@ export function ReportsScreen({data, type, setType, classFilter, setClassFilter,
       <Text style={S.controlLabel}>Date Range</Text>
       <Select value={dateFilter} options={['All Dates', 'Last 7 Days', 'Last 30 Days']}
         onChange={setDateFilter} width={150} />
-      <Button label="Generate Report" disabled />
+      <Button label={generating ? 'Generating…' : 'Generate Report'} onPress={generate} disabled={generating} />
     </View>
+    {reportMessage ? <Text style={S.muted}>{reportMessage}</Text> : null}
     <Metrics items={[
       {icon: '', value: reportTypes.length, label: 'Available Report Types'},
-      {icon: '', value: '—', label: 'Generated This Week · unavailable'},
-      {icon: '', value: '—', label: 'Exported Files · unavailable'},
+      {icon: '', value: generated.length, label: 'Generated This Run'},
+      {icon: '', value: learnersNeedingPractice(data, students.map(st => st.id), sessionNumber || undefined).length, label: 'Need Practice (latest quiz <70%)'},
       {icon: '', value: accuracy === undefined ? '—' : `${accuracy}%`, label: 'Class Quiz Average'},
     ]} />
     <View style={S.twoColumns}>
@@ -102,7 +128,8 @@ export function ReportsScreen({data, type, setType, classFilter, setClassFilter,
           </View>
         </Panel>
         <Panel title="Recent Generated Reports">
-          <Empty text="No report files have been generated. Native PDF export is not available in this build." />
+          {generated.length ? generated.map(path => <Text key={path} style={S.muted}>{path}</Text>) :
+            <Empty text="No report files have been generated in this run." />}
         </Panel>
       </View>
       <Panel title="Report Preview" style={S.narrowColumn}>

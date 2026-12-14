@@ -32,6 +32,7 @@ const emptyData: DashboardData = {
   quizzes: [],
   results: [],
   stageCompletions: [],
+  activityRecords: [],
 };
 const verifiedTeacherKey = 'beacon_verified_teacher_v1';
 type VerifiedTeacher = {id: string; email: string; name: string};
@@ -262,21 +263,22 @@ export default function App(): React.JSX.Element {
     }
     return completeTeacherSignIn(response.data.user);
   };
-  const register = async (name: string, email: string, password: string): Promise<{error?: string; message?: string}> => {
+  const register = async (name: string, email: string, password: string, invitation: string): Promise<{error?: string; message?: string}> => {
     if (!supabase) return {error: 'Supabase is not configured. Account registration requires an internet connection.'};
     const displayName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
     if (displayName.length < 2 || displayName.length > 80) return {error: 'Enter a name between 2 and 80 characters.'};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return {error: 'Enter a valid email address.'};
     if (password.length < 8) return {error: 'Use a password with at least 8 characters.'};
-    const readiness = await supabase.rpc('teacher_registration_ready');
+    if (invitation.trim().length < 16) return {error: 'Enter the teacher invitation code issued by your administrator.'};
+    const readiness = await supabase.rpc('teacher_invitation_ready');
     if (readiness.error || readiness.data !== true) {
-      return {error: 'Teacher account registration is not ready on the server. Apply the teacher self-registration migration while online.'};
+      return {error: 'Invitation-based teacher registration is not ready on the server. Ask your administrator to apply the pending migration.'};
     }
     const response = await supabase.auth.signUp({
       email: normalizedEmail,
       password,
-      options: {data: {display_name: displayName}},
+      options: {data: {display_name: displayName, teacher_invitation: invitation.trim()}},
     });
     if (response.error) return {error: response.error.message};
     if (response.data.session?.user) {
@@ -367,6 +369,19 @@ export default function App(): React.JSX.Element {
     return undefined;
   };
 
+  const updateClass = async (classId: string, name: string, grade: string): Promise<string | undefined> => {
+    if (!signedInEmail || !supabase) return 'Teacher sign-in is required.';
+    if (!data.classes.some(item => item.id === classId)) return 'Choose one of your classes.';
+    if (name.trim().length < 3 || name.trim().length > 100 ||
+      !grade.trim() || grade.trim().length > 20) return 'Enter a valid class name and grade.';
+    const response = await supabase.rpc('teacher_update_class', {
+      p_class_id: classId, p_name: name.trim(), p_grade_level: grade.trim(),
+    });
+    if (response.error) return response.error.message;
+    await sync();
+    return undefined;
+  };
+
   if (busy)
     return (
       <SafeAreaView style={styles.loading}>
@@ -390,6 +405,7 @@ export default function App(): React.JSX.Element {
       onSync={sync}
       onEnrollLearner={enrollLearner}
       onCreateClass={createClass}
+      onUpdateClass={updateClass}
       onSignIn={signIn}
       onRegister={register}
       onSignOut={signOut}

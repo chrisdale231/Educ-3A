@@ -4,6 +4,7 @@ import type {DashboardData} from '../src/types';
 const empty: DashboardData = {
   classes: [], students: [], lessons: [], sessionAccess: [], quizzes: [], results: [],
   stageCompletions: [],
+  activityRecords: [],
 };
 
 test('a repeated stage counts once and a completed session has five distinct stages', () => {

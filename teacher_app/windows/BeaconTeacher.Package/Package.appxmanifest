@@ -9,7 +9,7 @@
   <Identity
     Name="BeaconTeacher"
     Publisher="CN=Chrisdale"
-    Version="1.0.6.0" />
+    Version="1.0.10.0" />
 
   <Properties>
     <DisplayName>BEACON Teacher Dashboard</DisplayName>

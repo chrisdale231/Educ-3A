@@ -17,6 +17,8 @@ class StudentSyncService extends ChangeNotifier {
   SupabaseClient? _client;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   StreamSubscription<AuthState>? _authSubscription;
+  Timer? _profileRetryTimer;
+  int _profileRetryAttempt = 0;
   bool _authRunning = false;
   bool _syncRunning = false;
   bool _syncRequested = false;
@@ -25,6 +27,10 @@ class StudentSyncService extends ChangeNotifier {
   int pendingCount = 0;
   String? lastError;
   DateTime? lastSyncedAt;
+  SyncPhase profilePhase = SyncPhase.local;
+  DateTime? profileLastSyncedAt;
+  String? profileLastError;
+  bool connectionOnline = true;
   final Map<int, bool> _teacherLocks = <int, bool>{};
   bool sessionAccessKnown = false;
   String? sessionAccessClassId;
@@ -33,7 +39,7 @@ class StudentSyncService extends ChangeNotifier {
       _teacherLocks[sessionNumber] == true;
   bool canOpenSession(int sessionNumber) {
     if (sessionNumber < 1 || sessionNumber > 8) return false;
-    if (!sessionAccessKnown) return sessionNumber <= 3;
+    if (!sessionAccessKnown) return sessionNumber <= 4;
     return !isTeacherLocked(sessionNumber);
   }
 
@@ -89,6 +95,26 @@ class StudentSyncService extends ChangeNotifier {
       await _database.resetInterruptedMutations();
       pendingCount = await _database.pendingMutationCount();
       phase = pendingCount == 0 ? SyncPhase.local : SyncPhase.pending;
+      final state = await _database.readState();
+      profileLastSyncedAt =
+          DateTime.tryParse(state['profile_last_synced_at']?.toString() ?? '');
+      final pendingProfile = await _database.latestPendingProfileMutation();
+      profileLastError = pendingProfile?['last_error']?.toString();
+      profilePhase = pendingProfile != null
+          ? pendingProfile['status'] == 'error'
+              ? SyncPhase.error
+              : SyncPhase.pending
+          : profileLastSyncedAt == null
+              ? SyncPhase.local
+              : SyncPhase.synced;
+    }
+    try {
+      connectionOnline = (await Connectivity().checkConnectivity())
+          .any((result) => result != ConnectivityResult.none);
+    } on Object {
+      // Unknown connectivity still permits a server attempt; the response is
+      // the authority for whether a profile was actually synchronized.
+      connectionOnline = true;
     }
     if (configured) {
       _client = Supabase.instance.client;
@@ -110,7 +136,10 @@ class StudentSyncService extends ChangeNotifier {
       });
       _connectivitySubscription =
           Connectivity().onConnectivityChanged.listen((results) {
-        if (results.any((result) => result != ConnectivityResult.none)) {
+        connectionOnline =
+            results.any((result) => result != ConnectivityResult.none);
+        notifyListeners();
+        if (connectionOnline) {
           unawaited(syncNow());
         }
       });
@@ -153,11 +182,110 @@ class StudentSyncService extends ChangeNotifier {
     unawaited(syncNow());
   }
 
-  Future<void> syncNow() async {
+  Future<void> profileChanged() async {
+    markProfilePending();
+    if (connectionOnline) unawaited(syncProfileNow());
+  }
+
+  void markProfilePending() {
+    profilePhase = SyncPhase.pending;
+    profileLastError = null;
+    notifyListeners();
+  }
+
+  Future<void> syncProfileNow() => syncNow(profileOnly: true);
+
+  void _scheduleProfileRetry() {
+    if (_profileRetryTimer?.isActive == true) return;
+    final seconds = (5 * (1 << _profileRetryAttempt.clamp(0, 6))).clamp(5, 300);
+    _profileRetryAttempt++;
+    _profileRetryTimer = Timer(Duration(seconds: seconds), () {
+      _profileRetryTimer = null;
+      unawaited(syncProfileNow());
+    });
+  }
+
+  Future<void> _syncPendingProfiles(
+      SupabaseClient client, String userId) async {
+    final mutations = await _database.pendingProfileMutations(userId);
+    if (mutations.isEmpty) return;
+    profilePhase = SyncPhase.syncing;
+    profileLastError = null;
+    notifyListeners();
+    for (final mutation in mutations) {
+      final id = mutation['id'] as String;
+      await _database.markMutationSyncing(id);
+      try {
+        final payload = jsonDecode(mutation['payload_json'] as String)
+            as Map<String, dynamic>;
+        final response = await client.rpc<Map<String, dynamic>>(
+          'apply_student_sync_operation',
+          params: <String, Object?>{
+            'p_operation_id': id,
+            'p_entity_type': 'learner_profile',
+            'p_entity_id': mutation['entity_id'],
+            'p_operation': mutation['operation'],
+            'p_payload': payload,
+            'p_client_updated_at': payload['updated_at'],
+          },
+        ).timeout(const Duration(seconds: 18));
+        if (response['status'] != 'applied' &&
+            response['status'] != 'duplicate') {
+          throw StateError('Profile update was not accepted by the server.');
+        }
+        final remote = await client
+            .from('profiles')
+            .select('display_name,age,grade_level,section,gender')
+            .eq('id', userId)
+            .single()
+            .timeout(const Duration(seconds: 18));
+        if (remote['display_name'] != payload['name'] ||
+            remote['age'] != payload['age'] ||
+            remote['grade_level'] != payload['grade_level'] ||
+            remote['section'] != payload['section'] ||
+            remote['gender'] != payload['gender']) {
+          throw StateError('Server profile does not match the saved profile.');
+        }
+        await _database.markMutationSynced(id);
+      } on Object catch (error) {
+        await _database.markMutationError(id, error.toString());
+        profilePhase = SyncPhase.error;
+        profileLastError = error.toString();
+        _scheduleProfileRetry();
+        notifyListeners();
+        return;
+      }
+    }
+    if (await _database.pendingProfileMutationCount(userId: userId) == 0) {
+      profileLastSyncedAt = DateTime.now();
+      await _database.saveSetting('profile_last_synced_at',
+          profileLastSyncedAt!.toUtc().toIso8601String());
+      profilePhase = SyncPhase.synced;
+      profileLastError = null;
+      _profileRetryAttempt = 0;
+      _profileRetryTimer?.cancel();
+      _profileRetryTimer = null;
+      notifyListeners();
+    } else {
+      profilePhase = SyncPhase.pending;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncNow({bool profileOnly = false}) async {
     final client = _client;
     if (client == null || !_databaseReady) return;
+    if (!connectionOnline) {
+      if (await _database.pendingProfileMutationCount() > 0) {
+        profilePhase = SyncPhase.pending;
+        notifyListeners();
+      }
+      return;
+    }
     if (_syncRunning) {
-      _syncRequested = true;
+      if (!profileOnly || profilePhase == SyncPhase.pending) {
+        _syncRequested = true;
+      }
       return;
     }
     _syncRunning = true;
@@ -165,13 +293,19 @@ class StudentSyncService extends ChangeNotifier {
     User? user;
     try {
       user = client.auth.currentUser;
-      user ??= await _ensureAnonymousLearner();
+      user ??=
+          await _ensureAnonymousLearner().timeout(const Duration(seconds: 18));
     } on Object catch (error, stackTrace) {
       debugPrint('Learner authentication deferred: $error');
       debugPrintStack(stackTrace: stackTrace);
       pendingCount = await _database.pendingMutationCount();
       phase = pendingCount == 0 ? SyncPhase.local : SyncPhase.pending;
       lastError = 'Waiting for an internet connection to create learner sync.';
+      if (await _database.pendingProfileMutationCount() > 0) {
+        profilePhase = SyncPhase.error;
+        profileLastError = lastError;
+        _scheduleProfileRetry();
+      }
       notifyListeners();
       _syncRunning = false;
       return;
@@ -180,13 +314,23 @@ class StudentSyncService extends ChangeNotifier {
       _syncRunning = false;
       return;
     }
-    await _database.bindUnownedMutations(user.id);
-    await _restoreSessionAccess(user.id);
     phase = SyncPhase.syncing;
     lastError = null;
     notifyListeners();
 
     try {
+      await _database.bindUnownedMutations(user.id);
+      await _syncPendingProfiles(client, user.id);
+      if (profileOnly) {
+        pendingCount = await _database.pendingMutationCount(userId: user.id);
+        phase = profilePhase == SyncPhase.error
+            ? SyncPhase.error
+            : pendingCount == 0
+                ? SyncPhase.synced
+                : SyncPhase.pending;
+        return;
+      }
+      await _restoreSessionAccess(user.id);
       final enrollment = await client
           .from('class_enrollments')
           .select('class_id')
@@ -217,6 +361,7 @@ class StudentSyncService extends ChangeNotifier {
       String? uploadError;
       final mutations = await _database.pendingMutations(user.id);
       for (final mutation in mutations) {
+        if (mutation['entity_type'] == 'learner_profile') continue;
         final id = mutation['id']! as String;
         await _database.markMutationSyncing(id);
         try {
@@ -297,13 +442,17 @@ class StudentSyncService extends ChangeNotifier {
       lastError = error.toString();
     } finally {
       _syncRunning = false;
+      notifyListeners();
+      if (_syncRequested) {
+        _syncRequested = false;
+        scheduleMicrotask(() => unawaited(syncNow()));
+      }
     }
-    notifyListeners();
-    if (_syncRequested) unawaited(syncNow());
   }
 
   @override
   void dispose() {
+    _profileRetryTimer?.cancel();
     _connectivitySubscription?.cancel();
     _authSubscription?.cancel();
     super.dispose();

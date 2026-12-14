@@ -43,3 +43,35 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.cer
+*service-role*
+*service_role*
+
+# Dependencies and generated release output
+node_modules/
+**/build/
+teacher_app/dist/
+*.msix
+*.msixbundle
+*.appxsym
+*.binlog
+**/.installer-stage-*/
+**/.uninstaller-stage-*/
+*.log
+
+# Local learner data (keep the checked-in sqlite/ content templates)
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+**/learner-data/
+**/learner_data/

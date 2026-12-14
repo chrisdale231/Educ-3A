@@ -31,6 +31,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/session4/begin/
 
     - assets/images/session_1_ocean_fluids_banner.png
     - assets/images/fill_out_panel_light.png

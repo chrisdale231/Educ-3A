@@ -2,8 +2,8 @@ import {backendConfigured} from '../config';
 import {teacherDatabaseFile} from '../data/database';
 import {logo} from '../constants/assets';
 import {colors as C} from '../theme/colors';
-import React, {useState} from 'react';
-import {Image,Modal,Pressable,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
+import React, {useEffect,useState} from 'react';
+import {Image,Linking,Modal,Pressable,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 
 import type {TeacherInterfaceProps as Props} from '../ui/types';
 import {Button} from '../components/ui/Button';
@@ -11,6 +11,11 @@ import {Panel} from '../components/ui/Panel';
 import {Empty} from '../components/ui/EmptyState';
 import {InfoLine} from '../components/ui/InfoLine';
 import {sharedStyles} from '../theme/sharedStyles';
+
+const fs = require('@dr.pogodin/react-native-fs');
+const localAppData = String(fs.DocumentDirectoryPath).replace(/[\\/]Packages[\\/][^\\/]+[\\/].*$/, '');
+const updateRoot = `${localAppData}/BEACON Teacher Dashboard/Updates`;
+type UpdateStatus = {status: string; message: string; latestVersion?: string; progress?: number; lastChecked?: string};
 
 export function SettingsScreen({
   message,
@@ -33,6 +38,29 @@ export function SettingsScreen({
   const [draftName, setDraftName] = useState('');
   const [editError, setEditError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({status: 'Not checked', message: ''});
+  const [automaticUpdates, setAutomaticUpdates] = useState(true);
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const status = JSON.parse((await fs.readFile(`${updateRoot}/status.json`, 'utf8')).replace(/^\uFEFF/, '')) as UpdateStatus;
+        if (active) setUpdateStatus(status);
+      } catch { /* The updater has not run yet. */ }
+      try {
+        const settings = JSON.parse((await fs.readFile(`${updateRoot}/settings.json`, 'utf8')).replace(/^\uFEFF/, ''));
+        if (active) setAutomaticUpdates(settings.automaticUpdates !== false);
+      } catch { /* Automatic updates are enabled by default. */ }
+    };
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+  const changeAutomaticUpdates = async (enabled: boolean) => {
+    setAutomaticUpdates(enabled);
+    await fs.mkdir(updateRoot);
+    await fs.writeFile(`${updateRoot}/settings.json`, JSON.stringify({automaticUpdates: enabled}), 'utf8');
+  };
   const saveName = async () => {
     setSaving(true);
     try {
@@ -45,7 +73,7 @@ export function SettingsScreen({
     <View style={S.pageBody}>
       <View style={S.settingsLayout}>
         <Panel title="Settings" style={S.settingsMenu}>
-          {['Profile', 'Sync', 'Notifications', 'Database', 'App Info'].map(
+          {['Profile', 'Sync', 'Notifications', 'Database', 'App Info', 'Updates'].map(
             (item, i) => (
               <Pressable
                 key={item}
@@ -53,7 +81,7 @@ export function SettingsScreen({
                 style={[S.settingsItem, tab === item && S.settingsActive]}
               >
                 <Text style={S.settingsIcon}>
-                  {['♟', '⟳', '♧', '▤', 'ⓘ'][i]}
+                  {['♟', '⟳', '♧', '▤', 'ⓘ', '↻'][i]}
                 </Text>
                 <Text style={S.cardTitle}>{item}</Text>
               </Pressable>
@@ -61,6 +89,27 @@ export function SettingsScreen({
           )}
         </Panel>
         <View style={S.settingsContent}>
+          {tab === 'Updates' && (
+            <Panel title="Application Updates">
+              <InfoLine label="Current Version" value={appVersion} />
+              <InfoLine label="Latest Available Version" value={updateStatus.latestVersion ?? 'Unknown'} />
+              <View style={S.inline}>
+                <Text style={S.muted}>Automatic Updates</Text>
+                <Switch value={automaticUpdates} onValueChange={changeAutomaticUpdates} />
+              </View>
+              <InfoLine label="Last Checked" value={updateStatus.lastChecked ? new Date(updateStatus.lastChecked).toLocaleString() : 'Never'} />
+              <InfoLine label="Update Status" value={updateStatus.status} />
+              <Text style={S.muted}>{updateStatus.message}</Text>
+              {updateStatus.status === 'Downloading Update' && <InfoLine label="Download Progress" value={`${updateStatus.progress ?? 0}%`} />}
+              <View style={S.inline}>
+                <Button label="Check for Updates" onPress={() => Linking.openURL('beacon-update://check')} primary />
+                {updateStatus.status === 'Ready to Install' &&
+                  <Button label="Install After Closing" onPress={() => Linking.openURL('beacon-update://install')} />}
+                {updateStatus.latestVersion &&
+                  <Button label="View Release Notes" onPress={() => Linking.openURL(`https://github.com/chrisdale231/Educ-3A/releases/tag/teacher-v${updateStatus.latestVersion}`)} />}
+              </View>
+            </Panel>
+          )}
           {tab === 'Profile' && (
             <Panel title="Teacher Account">
               <View style={S.profileIdentity}>

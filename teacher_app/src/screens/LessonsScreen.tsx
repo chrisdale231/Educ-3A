@@ -10,6 +10,7 @@ import {Donut} from '../components/ui/charts/DoughnutChart';
 import {InfoLine} from '../components/ui/InfoLine';
 import {SessionCard} from '../components/ui/SessionCard';
 import {average} from '../utils/dashboardUtils';
+import {requiredStages, stageCompleted, sessionCompletionRate} from '../utils/stageProgress';
 import {colors as C} from '../theme/colors';
 import {sharedStyles} from '../theme/sharedStyles';
 
@@ -19,7 +20,6 @@ const LESSON_STAGES = [
   { name: 'Actualize', description: 'Build concepts through guided activities.', icon: lessonIcons[2] },
   { name: 'Conquer', description: 'Apply understanding through practice.', icon: lessonIcons[3] },
   { name: 'Own', description: 'Show learning through a performance task.', icon: lessonIcons[4] },
-  { name: 'Navigate', description: 'Reflect and connect to the next session.', icon: lessonIcons[5] },
 ]
 
 export function LessonsScreen({
@@ -54,7 +54,7 @@ export function LessonsScreen({
     a => a.classId === classId && a.sessionNumber === selectedSession,
   );
   const classStudents = data.students.filter(
-    student => student.className === classRecord?.name,
+    student => student.classId === classRecord?.id,
   );
   const classProgress = average(classStudents.map(student => student.completion));
   const stripWidth = Math.max(112, Math.floor(
@@ -103,7 +103,7 @@ export function LessonsScreen({
                   </Text>
                   <Text style={S.lessonHeroDescription}>
                     {selected
-                      ? 'Review the six learning stages and manage this lesson’s publication.'
+                      ? 'Review the five learning activities and manage this lesson’s publication.'
                       : 'Sync lesson content to see this session’s details.'}
                   </Text>
                 </View>
@@ -120,10 +120,10 @@ export function LessonsScreen({
               <Image source={navIcons[3]}
                 style={[S.lessonStageHeadingIcon, { tintColor: C.blue }]}
                 resizeMode="contain" />
-              <Text style={S.lessonStageTitle}>Lesson Stages (6)</Text>
-              <Text style={S.lessonStageHint}>Stage completion is not tracked in the teacher cache</Text>
+              <Text style={S.lessonStageTitle}>Learning Activities (5)</Text>
+              <Text style={S.lessonStageHint}>Completion from synced learner records</Text>
             </View>
-            {LESSON_STAGES.map(stage => (
+            {LESSON_STAGES.map((stage, index) => (
               <View key={stage.name} style={S.lessonStageItem}>
                 <View style={S.lessonStageIconBox}>
                   <Image source={stage.icon}
@@ -137,10 +137,13 @@ export function LessonsScreen({
                   </Text>
                 </View>
                 <View style={S.lessonStageNeutral}>
-                  <Text style={S.lessonStageNeutralText}>Not tracked</Text>
+                  <Text style={S.lessonStageNeutralText}>{classStudents.filter(student =>
+                    stageCompleted(data, student.id, selectedSession, requiredStages[index])).length}
+                    /{classStudents.length} completed</Text>
                 </View>
               </View>
             ))}
+            <Text style={S.lessonStageHint}>NAVIGATE is the completion view, not an activity.</Text>
           </View>
           <View style={[S.lessonSidePanel,
             width < 1280 && S.lessonPanelStacked]}>
@@ -152,6 +155,9 @@ export function LessonsScreen({
             <InfoLine label="Access" value={canManage
               ? selectedAccess?.locked ? 'Locked' : 'Unlocked'
               : 'Class not synced'} />
+            <InfoLine label="Session Completion" value={classStudents.length
+              ? `${classStudents.filter(student => sessionCompletionRate(data, [student.id], selectedSession) === 100).length}/${classStudents.length} learners`
+              : 'No learners'} />
             <View style={S.lessonSideSection}>
               <Text style={S.lessonSideTitle}>Assigned Class</Text>
               <Select
@@ -203,7 +209,7 @@ export function LessonsScreen({
             state. Full stage materials are not present in this data feed.
           </Text>
           <View style={S.stageRow}>
-            {['BEGIN', 'EVOKE', 'ACTUALIZE', 'CONQUER', 'OWN', 'NAVIGATE'].map(
+            {['BEGIN', 'EVOKE', 'ACTUALIZE', 'CONQUER', 'OWN'].map(
               stage => (
                 <View key={stage} style={S.stageChip}>
                   <Text style={S.stageText}>{stage}</Text>

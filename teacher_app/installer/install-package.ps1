@@ -80,7 +80,7 @@ try {
     throw 'A different BEACON package is installed; refusing an identity-changing update.'
   }
   $existing = $existingPackages | Select-Object -First 1
-  if ($existing -and $existing.Version -gt $packageVersion) {
+  if ($existing -and [version]$existing.Version -gt $packageVersion) {
     throw "Installed version $($existing.Version) is newer than setup version $packageVersion."
   }
   if ($existing) { Write-Host "Existing BEACON registration: $($existing.PackageFullName), signature $($existing.SignatureKind)." }
@@ -98,7 +98,7 @@ try {
     Remove-AppxPackage -Package $existing.PackageFullName -ErrorAction Stop
     Write-Host 'Removed the development registration so Windows can accept the signed MSIX.'
   }
-  if ($existing -and $existing.Version -eq $packageVersion -and
+  if ($existing -and [version]$existing.Version -eq $packageVersion -and
       $existing.SignatureKind.ToString() -ne 'None' -and $existing.InstallLocation -like "$env:ProgramFiles\WindowsApps\*") {
     Write-Host "BEACON version $packageVersion is already registered; keeping the existing installation and user data."
   } else {
@@ -110,7 +110,7 @@ try {
     }
   }
   $installed = Get-AppxPackage -Name BeaconTeacher | Where-Object { $_.Publisher -eq 'CN=Chrisdale' -and $_.PackageFamilyName -eq 'BeaconTeacher_bmnzyznywwca2' } | Select-Object -First 1
-  if (-not $installed -or $installed.Version -ne $packageVersion) {
+  if (-not $installed -or [version]$installed.Version -ne $packageVersion) {
     throw "Registration did not install the expected BEACON version $packageVersion."
   }
   if ($migrationBackup) {

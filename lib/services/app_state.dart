@@ -117,6 +117,11 @@ class AppState extends ChangeNotifier {
           await _queueProfileMutation();
           await _prefs.remove('pendingProfileUpload');
         }
+        if (hasLearnerProfile &&
+            sync.profileLastSyncedAt == null &&
+            await _database.pendingProfileMutationCount() == 0) {
+          await _queueProfileMutation();
+        }
         await _queueCompletedStages();
         notifyListeners();
         return;
@@ -131,6 +136,9 @@ class AppState extends ChangeNotifier {
     await _loadStageProgress();
     await sync.initialize(databaseReady: false);
     sync.addListener(notifyListeners);
+    if (await _prefs.getBool('pendingProfileUpload') == true) {
+      sync.markProfilePending();
+    }
     notifyListeners();
   }
 
@@ -232,19 +240,17 @@ class AppState extends ChangeNotifier {
 
   Future<void> _saveProfileToCurrentStore() async {
     if (_databaseReady) {
-      await _database.saveProfile(
+      await _database.saveProfileAndQueueMutation(
+        id: _uuid.v4(),
         name: learnerName,
         age: learnerAge,
         grade: learnerGradeLevel,
         section: learnerSection,
         gender: learnerGender,
         photo: learnerPhotoBytes,
-      );
-      await _queueMutation(
-        entityType: 'learner_profile',
-        entityId: 'current-user',
         payload: _profileSyncPayload(),
       );
+      await sync.profileChanged();
       return;
     }
     await Future.wait(<Future<void>>[
@@ -259,6 +265,7 @@ class AppState extends ChangeNotifier {
         _prefs.setString('learnerPhoto', base64Encode(learnerPhotoBytes!)),
       _prefs.setBool('pendingProfileUpload', true),
     ]);
+    sync.markProfilePending();
   }
 
   Map<String, Object?> _profileSyncPayload() => <String, Object?>{
@@ -276,6 +283,30 @@ class AppState extends ChangeNotifier {
         payload: _profileSyncPayload(),
       );
 
+  Future<void> syncLearnerProfileNow() async {
+    if (_databaseReady &&
+        hasLearnerProfile &&
+        await _database.pendingProfileMutationCount() == 0) {
+      final saved = await _database.readState();
+      await _database.queueMutation(
+        id: _uuid.v4(),
+        entityType: 'learner_profile',
+        entityId: 'current-user',
+        operation: 'upsert',
+        payload: <String, Object?>{
+          'name': saved['name'],
+          'age': saved['age'],
+          'grade_level': saved['grade_level'],
+          'section': saved['section'],
+          'gender': saved['gender'],
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+      );
+      sync.markProfilePending();
+    }
+    await sync.syncProfileNow();
+  }
+
   Future<void> _queueMutation({
     required String entityType,
     required String entityId,
@@ -289,7 +320,11 @@ class AppState extends ChangeNotifier {
       operation: 'upsert',
       payload: payload,
     );
-    await sync.localChanged();
+    if (entityType == 'learner_profile') {
+      await sync.profileChanged();
+    } else {
+      await sync.localChanged();
+    }
   }
 
   bool get hasLearnerProfile =>
@@ -531,18 +566,15 @@ class AppState extends ChangeNotifier {
 
   /// Records a requested session's OWN attempt without changing the legacy
   /// multi-level quiz unlock state (whose level numbers have a different use).
-  Future<void> recordSessionQuiz(
-    int sessionNumber,
-    int score,
-    int total,
-    List<Map<String, Object?>> answers,
-  ) async {
+  Future<void> recordSessionQuiz(int sessionNumber, int score, int total,
+      List<Map<String, Object?>> answers,
+      {String? attemptId}) async {
     if (score > bestQuizScore) bestQuizScore = score;
     notifyListeners();
     if (_databaseReady) {
-      final attemptId = _uuid.v4();
+      final quizAttemptId = attemptId ?? _uuid.v4();
       await _database.addQuizAttempt(
-        clientId: attemptId,
+        clientId: quizAttemptId,
         level: sessionNumber,
         score: score,
         total: total,
@@ -552,7 +584,7 @@ class AppState extends ChangeNotifier {
       await _saveDatabaseProgress();
       await _queueMutation(
         entityType: 'quiz_attempt',
-        entityId: attemptId,
+        entityId: quizAttemptId,
         payload: <String, Object?>{
           'session_number': sessionNumber,
           'quiz_type': 'multiple_choice',

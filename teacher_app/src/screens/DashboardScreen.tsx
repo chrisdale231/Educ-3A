@@ -13,6 +13,8 @@ import {Row} from '../components/ui/DataTable';
 import {Donut} from '../components/ui/charts/DoughnutChart';
 import {Bars} from '../components/ui/charts/BarChart';
 import {dateText} from '../utils/dashboardUtils';
+import {sessionCompletionRate} from '../utils/stageProgress';
+import {learnersNeedingPractice} from '../utils/practice';
 import {sharedStyles} from '../theme/sharedStyles';
 
 export function DashboardScreen({
@@ -21,6 +23,7 @@ export function DashboardScreen({
   accuracyAverage,
   sessionScores,
   onNavigate,
+  lastSyncedAt,
 }: Props & {
   progressAverage?: number;
   accuracyAverage?: number;
@@ -28,6 +31,9 @@ export function DashboardScreen({
   onNavigate: (page: Page) => void;
 }) {
   const published = data.lessons.filter(l => l.published).length;
+  const completionRates = Array.from({length: 8}, (_, i) =>
+    sessionCompletionRate(data, data.students.map(student => student.id), i + 1));
+  const needPractice = learnersNeedingPractice(data, data.students.map(student => student.id)).length;
   return (
     <View style={S.pageBody}>
       <Metrics
@@ -42,11 +48,12 @@ export function DashboardScreen({
           { icon: '◆', value: published, label: 'Published Lessons' },
         ]}
       />
+      <Text style={S.muted}>Classes: {data.classes.length} · Need practice (latest quiz below 70%): {needPractice} · Last successful sync: {lastSyncedAt ? dateText(lastSyncedAt) : 'Not yet synced'}</Text>
       <View style={S.twoColumns}>
-        <Panel title="Class Performance by Session" style={S.wideColumn}>
+        <Panel title="Session 1–8 Completion" style={S.wideColumn}>
           <Bars
-            values={sessionScores}
-            emptyText="No per-session quiz results are available yet."
+            values={completionRates}
+            emptyText="No enrolled learners are available yet."
           />
         </Panel>
         <Panel title="Lesson Publishing" style={S.narrowColumn}>
@@ -64,9 +71,7 @@ export function DashboardScreen({
               <Text style={S.legendText}>
                 ○ Draft {data.lessons.length - published}
               </Text>
-              <Text style={S.muted}>
-                Learner completion is not available in the current records.
-              </Text>
+              <Text style={S.muted}>Completion uses the five recorded activities per session.</Text>
             </View>
           </View>
         </Panel>

@@ -1,144 +1,393 @@
 import 'package:flutter/material.dart';
-import '../../../services/app_state.dart';
-import '../../../widgets/source_concept_screen.dart';
-import '../../../widgets/fluid_ui.dart';
-import '../../../widgets/session_physics.dart';
-import 'simulation_screen.dart';
-import '../../../services/audio_service.dart';
 
-class ConceptScreen extends StatelessWidget {
+import '../../../services/app_state.dart';
+import '../../../services/audio_service.dart';
+import '../../../widgets/fluid_ui.dart';
+import '../../../widgets/session_access_gate.dart';
+import '../../../widgets/session_stage_progress.dart';
+import 'source_concepts.dart';
+import 'session4_language_picker.dart';
+
+/// Session 4 BEGIN is a reading lesson; completion never awards a score.
+class ConceptScreen extends StatefulWidget {
   const ConceptScreen({super.key, required this.state, required this.audio});
   final AppState state;
   final AudioService audio;
-  @override
-  Widget build(BuildContext context) => SourceConceptScreen(
-      sessionNumber: 4,
-      state: state,
-      pages: conceptPages,
-      interactiveBuilder: (context, language) =>
-          _DensityExplorer(language: language),
-      nextStage: SimulationScreen(state: state, audio: audio));
-}
-
-class _DensityExplorer extends StatefulWidget {
-  const _DensityExplorer({required this.language});
-  final String language;
 
   @override
-  State<_DensityExplorer> createState() => _DensityExplorerState();
+  State<ConceptScreen> createState() => _ConceptScreenState();
 }
 
-class _DensityExplorerState extends State<_DensityExplorer> {
-  double mass = 85;
-  double volume = 100;
-  String fluid = 'Pure water';
-  static const fluids = <String, double>{
-    'Gasoline': .70,
-    'Rubbing alcohol': .79,
-    'Cooking oil': .92,
-    'Pure water': 1.00,
-    'Seawater': 1.03,
-  };
+class _ConceptScreenState extends State<ConceptScreen> {
+  static const _slideImages = <String>[
+    'assets/session4/begin/Density demo_ floating and sinking blocks-1.png',
+    'assets/session4/begin/Same Clay, Different Shapes_ Sink or Float-2.png',
+    'assets/session4/begin/Tan block density calculation-4.png',
+    'assets/session4/begin/Float, sink, or stay suspended-3.png',
+    'assets/session4/begin/Density and buoyancy in three beakers-5.png',
+  ];
+  static const _imageRatios = <double>[
+    1672 / 941,
+    1672 / 941,
+    1672 / 941,
+    2,
+    1.5
+  ];
+  int page = 0;
+  final Set<int> viewed = {0};
+  bool complete = false;
+  bool saving = false;
 
-  String tr(String en, String tl, String ceb) => widget.language == 'tl'
+  String get language => widget.state.languageCode;
+  String tr(String en, String tl, String ceb) => language == 'tl'
       ? tl
-      : widget.language == 'ceb'
+      : language == 'ceb'
           ? ceb
           : en;
 
   @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_refresh);
+    super.dispose();
+  }
+
+  Future<void> _next() async {
+    if (saving) return;
+    if (page < conceptPages.length - 1) {
+      setState(() {
+        page++;
+        viewed.add(page);
+      });
+      await widget.state.saveConceptStep(4, page);
+      return;
+    }
+    if (viewed.length != conceptPages.length) return;
+    setState(() => saving = true);
+    try {
+      await SessionStageProgress.complete(4, 'begin', state: widget.state);
+      if (mounted) setState(() => complete = true);
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final density = SessionPhysics.density(mass, volume);
-    final behavior = SessionPhysics.behavior(density, fluids[fluid]!);
-    return FluidCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(
-            tr('Try the density relationship', 'Subukan ang ugnayan ng density',
-                'Sulayi ang relasyon sa density'),
-            style: Theme.of(context).textTheme.titleLarge),
-        Text(tr(
-            'Keep one slider fixed while moving the other.',
-            'Panatilihing pareho ang isang sukat habang binabago ang isa.',
-            'Ipabiling parehas ang usa ka sukod samtang usbon ang usa.')),
-        Text('${tr('Mass', 'Mass', 'Mass')}: ${mass.round()} g'),
-        Slider(
-            value: mass,
-            min: 20,
-            max: 200,
-            divisions: 180,
-            onChanged: (value) => setState(() => mass = value)),
-        Text('${tr('Volume', 'Volume', 'Volume')}: ${volume.round()} cm³'),
-        Slider(
-            value: volume,
-            min: 20,
-            max: 200,
-            divisions: 180,
-            onChanged: (value) => setState(() => volume = value)),
-        DropdownButtonFormField<String>(
-          initialValue: fluid,
-          decoration: InputDecoration(
-              labelText:
-                  tr('Test fluid', 'Likidong susubukan', 'Likido nga sulayan')),
-          items: [
-            for (final name in fluids.keys)
-              DropdownMenuItem(value: name, child: Text(name)),
-          ],
-          onChanged: (value) {
-            if (value != null) setState(() => fluid = value);
-          },
+    if (!widget.state.sync.canOpenSession(4)) {
+      return lockedSessionScreen(context, 4,
+          accessKnown: widget.state.sync.sessionAccessKnown);
+    }
+    final dark = !widget.state.lightMode;
+    final ink = dark ? Colors.white : const Color(0xFF07144F);
+    return Scaffold(
+      body: Stack(children: [
+        Positioned.fill(
+          child: Image.asset(
+            dark
+                ? 'assets/images/dark_mode_background.png'
+                : 'assets/images/light_mode_background.png',
+            fit: BoxFit.cover,
+          ),
         ),
-        const SizedBox(height: 12),
-        Text(
-            'ρ = ${mass.round()} g ÷ ${volume.round()} cm³ = ${density.toStringAsFixed(2)} g/cm³'),
-        Text(
-            'ρ ${tr('fluid', 'likido', 'likido')} = ${fluids[fluid]!.toStringAsFixed(2)} g/cm³'),
-        Text(
-          behavior == 'Floats'
-              ? tr('Floats', 'Lulutang', 'Molutaw')
-              : behavior == 'Sinks'
-                  ? tr('Sinks', 'Lulubog', 'Molubog')
-                  : tr('Neutral buoyancy', 'Nakasuspinde',
-                      'Nagpabiling nakasuspinde'),
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        TextButton(
-          onPressed: () => setState(() {
-            mass = 85;
-            volume = 100;
-            fluid = 'Pure water';
-          }),
-          child: Text(tr('Reset example', 'I-reset ang halimbawa',
-              'I-reset ang pananglitan')),
+        SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 750),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  Row(children: [
+                    IconButton.filledTonal(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.arrow_back),
+                    ),
+                    const Spacer(),
+                    Session4LanguagePicker(
+                      value: language,
+                      dark: dark,
+                      onChanged: widget.state.setLanguage,
+                    ),
+                  ]),
+                  SizedBox(
+                    height: 110,
+                    child: Stack(
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Image.asset(
+                            'assets/images/Golden star scientist mascot with goggles-8.png',
+                            height: 110,
+                            width: 110,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.topCenter,
+                          child: _badge('SESSION 4 • BEGIN'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (complete)
+                    _completion(context, ink)
+                  else
+                    _lesson(context, ink),
+                ],
+              ),
+            ),
+          ),
         ),
       ]),
     );
   }
-}
 
-// Source text transcribed from Activity/Step 1; UI instructions excluded.
-const conceptPages = <Map<String, String>>[
-  {
-    'en':
-        'Students will analyze how varying mass or volume alters average density (ρ=(m)/(V)) and how comparing an object’s calculated density against different fluids determines whether it floats, sinks, or remains suspended.\n1. How Mass and Volume Determine Average Density (ρ=(m)/(V)).\nCase A — Constant Volume (Changing Mass)\nDensity is directly proportional to mass. Increasing the mass of an object without changing its volume packs more matter into the same space, causing density to increase. Decreasing the mass causes density to decrease.',
-    'tl':
-        'PAANO TINUTUKOY NG MASS AT VOLUME ANG AVERAGE DENSITY (ρ=(m)/(V)).\nCASE A — Kapag pareho ang Volume (Nagbabago ang Mass)\nKapag tumaas ang mass habang nananatiling pareho ang volume, tumataas ang density. Kapag bumaba ang mass, bumababa ang density.\nCASE B — Kapag pareho ang Mass (Nagbabago ang Volume)',
-    'ceb':
-        'UNSAON PAGDETERMINAR SA MASS UG VOLUME ANG AVERAGE DENSITY (ρ=(m)/(V)).\nCASE A — Parehas ang Volume (Mag-usab ang Mass)\nKung modako ang mass samtang nagpabiling parehas ang volume, modako ang density. Kon mogamay ang mass, mogamay ang density.\nCASE B — Parehas ang Mass (Mag-usab ang Volume)',
-  },
-  {
-    'en':
-        'Case B — Constant Mass (Changing Volume)\nDensity is inversely proportional to volume. Expanding an object\'s volume without changing its mass spreads the same matter over a larger space, causing density to decrease. Compressing it into a smaller volume causes density to increase.\n2. Calculating Average Density & Comparing with Fluid Density.',
-    'tl':
-        'Kapag lumaki ang volume habang nananatiling pareho ang mass, bumababa ang density. Kapag lumiit ang volume, tumataas ang density.\nPAGKUKUWENTA AT PAGHAHAMBING SA DENSITY NG FLUID\n1. Kuwentahin ang density ng bagay gamit ang (ρ=(m)/(V)).\nPAGHAHAMBING SA PARTIKULAR NA DENSITY NG FLUID\n- Kung ang density ng isang bagay ay mas mababa kaysa sa fluid, lulutang ito.',
-    'ceb':
-        'Kung modako ang volume samtang nagpabiling parehas ang mass, mokunhod ang density. Kon mogamay ang volume, modako ang density.\nPAGKUWENTA UG PAGKUMPARA SA DENSITY SA FLUID\n1. Kuwentaha ang density sa butang gamit ang (ρ=(m)/(V)).\nPAGKUMPARA SA PARTIKULAR NA DENSITY SA FLUID\n- Kung ang density sa usa ka butang ay mas ubos kaysa sa fluid, molutaw kini.',
-  },
-  {
-    'en':
-        '1. Calculate Object Density: Divide the object\'s measured mass (m) by its measured volume (V):\n(ρ=(m)/(V))\n2. Compare with the Specific Fluid\'s Density (ρ_fluid):\n3. Why the Specific Fluid Matters: Pure water at 4⁰C has a reference density of 1,000 kg/ m³, 1.00 g/ m³, or 1.00 g/mL. An object with ρ = 0.85 g/ cm³ floats in pure water (0.85<1.00) and cooking oil (0.85<0.92), but sinks in rubbing alcohol (0.85>0.79).',
-    'tl':
-        '- Kung ang density ng isang bagay ay mas mataas kaysa sa fluid, lulubog ito.\n- Kung ang density ng isang bagay ay kapareho ng density ng fluid, mananatili itong nakasuspinde sa loob ng fluid nang hindi umaakyat o lumulubog.\nBAKIT MAHALAGA ANG PARTIKULAR NA FLUID\nAng paglutang o paglubog ay nakadepende sa density ng fluid na pinaglubugan nito. Halimbawa: Ang bagay na may 0.85 g/cm³ ay lulutang sa tubig ngunit lulubog sa rubbing alcohol na may 0.79 g/cm³.',
-    'ceb':
-        '- Kung ang density sa usa ka butang ay mas taas kaysa sa fluid, molubog kini.\n- Kung ang density sa usa ka butang parehas sa density sa fluid, magpabilin kini nga naglutaw sulod sa fluid nga dili mosaka o molubog.\nNGANONG IMPORTANTE MAN ANG PARTIKULAR NA FLUID\nAng paglutaw o paglubog nagdepende sa density sa fluid diin kini gibutang. Pananglitan, ang butang nga adunay 0.85 g/cm³ molutaw sa tubig pero molubog sa rubbing alcohol nga adunay 0.79 g/cm³.',
-  },
-];
+  Widget _badge(String label) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+              colors: [Color(0xFF00C8E7), Color(0xFF0041B9)]),
+          borderRadius: BorderRadius.circular(40),
+          border: Border.all(color: Colors.white, width: 3),
+        ),
+        child: Text(label,
+            style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 20)),
+      );
+
+  Widget _lesson(BuildContext context, Color ink) {
+    final item = conceptPages[page];
+    final title = item['title_$language'] ?? item['title_en']!;
+    return Column(children: [
+      Text('${page + 1}/5',
+          style:
+              TextStyle(color: ink, fontSize: 20, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      Text(title,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+              color: ink,
+              fontSize: 29,
+              height: 1.13,
+              fontWeight: FontWeight.w900)),
+      const SizedBox(height: 18),
+      FluidCard(
+        child: InkWell(
+          onTap: () => _zoomImage(context),
+          child: Column(children: [
+            AspectRatio(
+              aspectRatio: _imageRatios[page],
+              child: Image.asset(_slideImages[page],
+                  fit: BoxFit.contain, filterQuality: FilterQuality.high),
+            ),
+            const SizedBox(height: 4),
+            Text(
+                tr('Tap to zoom', 'Pindutin para palakihin',
+                    'I-tap aron padak-on'),
+                style: TextStyle(color: ink)),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 14),
+      _explanation('EN', item['body_en']!, ink),
+      _explanation('TL', item['body_tl']!, ink),
+      _explanation('BIS', item['body_ceb']!, ink),
+      const SizedBox(height: 18),
+      Row(children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: page == 0 ? null : () => setState(() => page--),
+            icon: const Icon(Icons.arrow_back),
+            label: Text(tr('Back', 'Bumalik', 'Balik')),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: saving ? null : _next,
+            icon: const Icon(Icons.arrow_forward),
+            label: Text(page == 4
+                ? tr('Finish', 'Tapusin', 'Humanon')
+                : tr('Next', 'Susunod', 'Sunod')),
+          ),
+        ),
+      ]),
+    ]);
+  }
+
+  Widget _explanation(String languageLabel, String message, Color ink) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: FluidCard(
+          child: Row(children: [
+            Container(
+              width: 55,
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              decoration: BoxDecoration(
+                color: languageLabel ==
+                        (language == 'tl'
+                            ? 'TL'
+                            : language == 'ceb'
+                                ? 'BIS'
+                                : 'EN')
+                    ? const Color(0xFFFFED84)
+                    : const Color(0xFFD5F3FC),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Text(languageLabel,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Color(0xFF07144F), fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+                child: Text(message,
+                    style: TextStyle(
+                        color: ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700))),
+          ]),
+        ),
+      );
+
+  void _zoomImage(BuildContext context) {
+    final image = _slideImages[page];
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.all(8),
+        child: Stack(children: [
+          InteractiveViewer(
+            minScale: 1,
+            maxScale: 5,
+            child: Image.asset(image,
+                fit: BoxFit.contain, filterQuality: FilterQuality.high),
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: IconButton.filled(
+              tooltip: 'Close image',
+              onPressed: () => Navigator.pop(dialogContext),
+              icon: const Icon(Icons.close),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _completion(BuildContext context, Color ink) => FluidCard(
+        child: Column(children: [
+          Text(
+              tr('Lesson Complete', 'Tapos na ang Aralin',
+                  'Nahuman na ang Leksyon'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: ink, fontSize: 29, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 15),
+          const Stack(alignment: Alignment.bottomRight, children: [
+            Icon(Icons.menu_book_rounded, size: 100, color: Color(0xFF008BEB)),
+            Icon(Icons.check_circle, size: 44, color: Colors.green),
+          ]),
+          const SizedBox(height: 12),
+          Text(
+              tr('ALL SLIDES READ', 'NABASA NA ANG LAHAT NG SLIDES',
+                  'NABASA NA ANG TANANG SLIDES'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: ink, fontSize: 22, fontWeight: FontWeight.bold)),
+          Text('5 / 5',
+              style: TextStyle(
+                  color: ink, fontSize: 68, fontWeight: FontWeight.w900)),
+          Text(
+              tr(
+                  'Session 4 Begin lesson complete',
+                  'Natapos na ang BEGIN na aralin ng Session 4.',
+                  'Nahuman na ang BEGIN nga leksyon sa Session 4.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: ink, fontSize: 17)),
+          const SizedBox(height: 16),
+          Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                _summary(
+                    Icons.science,
+                    tr(
+                        'Mass and volume set density',
+                        'Ang mass at volume ang tumutukoy sa density.',
+                        'Ang mass ug volume maoy magdeterminar sa density.')),
+                _summary(Icons.functions, 'ρ = m ÷ V'),
+                _summary(
+                    Icons.water,
+                    tr(
+                        'Compare object and fluid densities',
+                        'Ihambing ang density ng bagay at fluid.',
+                        'Ikumpara ang density sa butang ug fluid.')),
+              ]),
+          const SizedBox(height: 18),
+          Text(
+              tr(
+                  'You’re ready to test what floats and sinks.',
+                  'Handa ka nang subukan kung ano ang lulutang at lulubog.',
+                  'Andam ka nang mosulay kung unsay molutaw ug molubog.'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: ink, fontSize: 18)),
+          const SizedBox(height: 18),
+          SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(tr('CONTINUE', 'MAGPATULOY', 'PADAYON')),
+              )),
+          SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() {
+                  page = 0;
+                  complete = false;
+                  viewed.add(0);
+                }),
+                icon: const Icon(Icons.menu_book),
+                label: Text(
+                    tr('REVIEW SLIDES', 'BALIK-ARAL', 'BALIKA ANG MGA SLIDE')),
+              )),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('BACK TO SESSION 4', 'BUMALIK SA SESSION 4',
+                'BALIK SA SESSION 4')),
+          ),
+        ]),
+      );
+
+  Widget _summary(IconData icon, String label) => Container(
+        width: 180,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFC9F2FF),
+          border: Border.all(color: const Color(0xFF00C8E7), width: 2),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(children: [
+          Icon(icon, color: const Color(0xFF0076E5), size: 42),
+          Text(label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: Color(0xFF07144F), fontWeight: FontWeight.bold)),
+        ]),
+      );
+}

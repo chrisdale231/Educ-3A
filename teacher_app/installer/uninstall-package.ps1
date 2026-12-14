@@ -1,5 +1,6 @@
 param(
   [switch]$Preview,
+  [switch]$RemoveLocalData,
   [string]$StatusPath
 )
 
@@ -51,6 +52,12 @@ try {
       try { $process.WaitForExit(15000) | Out-Null } catch { }
       if (-not $process.HasExited) { throw 'Close BEACON Teacher Dashboard and run the uninstaller again.' }
     }
+    if (-not $RemoveLocalData -and (Test-Path -LiteralPath $dataPath)) {
+      $backup = Join-Path ([Environment]::GetFolderPath('MyDocuments')) ('BEACON Teacher Backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+      New-Item -ItemType Directory -Force -Path $backup | Out-Null
+      Copy-Item -LiteralPath $dataPath -Destination (Join-Path $backup $family) -Recurse -Force
+      Write-Output "Local data backed up to $backup"
+    }
     Remove-AppxPackage -Package $package.PackageFullName -ErrorAction Stop
     Write-Output "Removed $($package.PackageFullName)"
   }
@@ -59,8 +66,16 @@ try {
     Where-Object { $_.Publisher -eq $publisher -and $_.PackageFamilyName -eq $family })
   if ($remaining.Count -gt 0) { throw 'Windows still lists BEACON Teacher Dashboard; local data was not deleted.' }
 
-  Remove-ExactDirectory $dataPath $packagesRoot $family
-  Remove-ExactDirectory $installerPath $localAppData 'BEACON Teacher Dashboard'
+  # Keep the package data directory and offline SQLite records for a future reinstall.
+  # Windows may retain or remove package-managed storage during Remove-AppxPackage;
+  # this script must never explicitly erase learner records or the sync outbox.
+  Unregister-ScheduledTask -TaskName 'BEACON Teacher Updates' -Confirm:$false -ErrorAction SilentlyContinue
+  $protocol = 'HKCU:\Software\Classes\beacon-update'
+  if (Test-Path -LiteralPath $protocol) { Remove-Item -LiteralPath $protocol -Recurse -Force }
+  if ($RemoveLocalData) {
+    Remove-ExactDirectory $dataPath $packagesRoot $family
+    Remove-ExactDirectory $installerPath $localAppData 'BEACON Teacher Dashboard'
+  }
 
   if (Test-Path -LiteralPath $shortcutPath) {
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
@@ -76,8 +91,8 @@ try {
   }
   Remove-ExactDirectory $iconDirectory $programsRoot 'BEACON Teacher Dashboard'
 
-  if ($StatusPath) { Set-Content -LiteralPath $StatusPath -Value 'BEACON Teacher Dashboard and local data removed.' -Encoding Ascii }
-  Write-Output 'BEACON Teacher Dashboard and local data removed.'
+  if ($StatusPath) { Set-Content -LiteralPath $StatusPath -Value 'BEACON Teacher Dashboard removed.' -Encoding Ascii }
+  Write-Output 'BEACON Teacher Dashboard removed.'
 } catch {
   $message = $_.Exception.Message
   if ($StatusPath) { Set-Content -LiteralPath $StatusPath -Value $message -Encoding Ascii }

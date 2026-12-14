@@ -6,7 +6,7 @@
 
 [Setup]
 AppName=BEACON Teacher Dashboard
-AppVersion=1.0.6
+AppVersion=1.0.10
 AppPublisher=BEACON Educational System
 DefaultDirName={autopf}\BEACON Teacher Dashboard
 CreateAppDir=no
@@ -32,6 +32,8 @@ Source: "install-package.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "trust-certificate.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "launch-app.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "repair-shortcut.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "register-updater.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "check-updates.ps1"; DestDir: "{localappdata}\Programs\BEACON Teacher Dashboard"; Flags: ignoreversion
 Source: "..\assets\icon\BEACON_Teacher.ico"; DestDir: "{localappdata}\Programs\BEACON Teacher Dashboard"; DestName: "BEACON_Teacher.ico"; Flags: ignoreversion
 
 [Run]
@@ -110,5 +112,10 @@ begin
         Detail := 'No status was written; see the detailed log.';
       RaiseException('Windows package registration failed: ' + Detail + #13#10 + 'Detailed log: ' + LogFile);
     end;
+    Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\register-updater.ps1') +
+      '" -UpdaterPath "' + ExpandConstant('{localappdata}\Programs\BEACON Teacher Dashboard\check-updates.ps1') + '"';
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+      RaiseException('BEACON update task registration failed.');
   end;
 end;

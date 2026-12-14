@@ -16,6 +16,7 @@ import {Row} from '../components/ui/DataTable';
 import {Donut} from '../components/ui/charts/DoughnutChart';
 import {InfoLine} from '../components/ui/InfoLine';
 import {dateText,latestResult} from '../utils/dashboardUtils';
+import {learnersNeedingPractice} from '../utils/practice';
 import {colors as C} from '../theme/colors';
 import {sharedStyles} from '../theme/sharedStyles';
 
@@ -101,6 +102,14 @@ export function StudentsScreen({
     data.stageCompletions.some(event => event.studentId === s.id && event.stage !== 'reset') ||
     data.results.some(attempt => attempt.studentId === s.id)).length;
   const completion = selected?.completion ?? 0;
+  const latestActivity = (studentId: string) => {
+    const events = data.activityRecords.filter(record => record.studentId === studentId)
+      .map(record => ({stage: record.stage, at: record.occurredAt}));
+    const stages = data.stageCompletions.filter(record => record.studentId === studentId && record.stage !== 'reset')
+      .map(record => ({stage: record.stage, at: record.completedAt}));
+    const latest = [...events, ...stages].sort((a, b) => b.at.localeCompare(a.at))[0];
+    return latest ? `${latest.stage.toUpperCase()} · ${dateText(latest.at)}` : '—';
+  };
   return (
     <View style={S.pageBody}>
       <View style={S.controls}>
@@ -141,7 +150,7 @@ export function StudentsScreen({
         items={[
           { icon: '♟', value: data.students.length, label: 'Total Learners' },
           { icon: '✓', value: active, label: 'Learners With Activity' },
-          { icon: '◆', value: '—', label: 'Need Practice · not tracked' },
+          { icon: '◆', value: learnersNeedingPractice(data, data.students.map(s => s.id)).length, label: 'Need Practice (latest quiz <70%)' },
           { icon: '⟳', value: data.students.length, label: 'Server-Confirmed Learners' },
         ]}
       />
@@ -158,6 +167,7 @@ export function StudentsScreen({
               ['Class / Section', 1.4],
               ['Progress', 1.3],
               ['Latest Quiz', 0.8],
+              ['Latest Activity', 1.2],
               ['Sync Status', 0.8],
               ['Actions', 0.7],
             ]}
@@ -184,7 +194,8 @@ export function StudentsScreen({
                     text={latest ? `${latest.score} / ${latest.total}` : '—'}
                     flex={0.8}
                   />
-                  <Cell text="Synced" flex={0.8} color={C.success} />
+                  <Cell text={latestActivity(s.id)} flex={1.2} />
+                  <Cell text="Cached" flex={0.8} color={C.success} />
                   <Cell text="View ›" flex={0.7} color={C.blue} />
                 </Row>
               );
@@ -214,6 +225,8 @@ export function StudentsScreen({
                   </View>
                 </View>
                 <InfoLine label="Overall Progress" value={`${completion}%`} />
+                <InfoLine label="Latest Activity" value={latestActivity(selected.id)} />
+                <InfoLine label="Grade / Section" value={`${selected.gradeLevel} / ${selected.section}`} />
                 <ProgressBar value={completion} />
                 <InfoLine
                   label="Latest Quiz Score"

@@ -51,6 +51,7 @@ export type DashboardData = {
     activity?: string;
     submittedAt?: string;
     status?: string;
+    payload?: Record<string, unknown>;
     studentName: string;
     quizTitle: string;
     score: number;
@@ -64,6 +65,15 @@ export type DashboardData = {
     sessionNumber: number;
     stage: string;
     completedAt: string;
+  }>;
+  activityRecords: Array<{
+    id: string;
+    studentId: string;
+    classId: string;
+    sessionNumber: number;
+    stage: string;
+    occurredAt: string;
+    payload: Record<string, unknown>;
   }>;
 };
 

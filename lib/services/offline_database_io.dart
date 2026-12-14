@@ -299,6 +299,45 @@ class OfflineDatabase {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
 
+  Future<void> saveProfileAndQueueMutation({
+    required String id,
+    required String name,
+    required int? age,
+    required String grade,
+    required String section,
+    required String gender,
+    required Uint8List? photo,
+    required Map<String, Object?> payload,
+  }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _profile.transaction((txn) async {
+      await txn.insert(
+          'learner_profile',
+          <String, Object?>{
+            'id': 1,
+            'name': name,
+            'age': age,
+            'grade_level': grade,
+            'section': section,
+            'gender': gender,
+            'photo': photo,
+            'updated_at': now,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.insert('sync_outbox', <String, Object?>{
+        'id': id,
+        'entity_type': 'learner_profile',
+        'entity_id': 'current-user',
+        'operation': 'upsert',
+        'payload_json': jsonEncode(payload),
+        'status': 'pending',
+        'attempt_count': 0,
+        'created_at': now,
+        'updated_at': now,
+      });
+    });
+  }
+
   Future<void> saveProgress({
     required int bestGameScore,
     required int bestQuizScore,
@@ -409,6 +448,35 @@ class OfflineDatabase {
         orderBy: 'created_at ASC',
         limit: limit,
       );
+
+  Future<List<Map<String, Object?>>> pendingProfileMutations(String userId) =>
+      _profile.query(
+        'sync_outbox',
+        where:
+            "owner_user_id = ? AND entity_type = 'learner_profile' AND status IN ('pending', 'error')",
+        whereArgs: <Object?>[userId],
+        orderBy: 'created_at ASC',
+      );
+
+  Future<int> pendingProfileMutationCount({String? userId}) async {
+    final rows = await _profile.rawQuery(
+      '''SELECT COUNT(*) AS count FROM sync_outbox
+         WHERE entity_type = 'learner_profile' AND status IN ('pending', 'syncing', 'error')
+         ${userId == null ? '' : 'AND (owner_user_id = ? OR owner_user_id IS NULL)'}''',
+      userId == null ? null : <Object?>[userId],
+    );
+    return Sqflite.firstIntValue(rows) ?? 0;
+  }
+
+  Future<Map<String, Object?>?> latestPendingProfileMutation() async {
+    final rows = await _profile.query('sync_outbox',
+        columns: <String>['status', 'last_error'],
+        where:
+            "entity_type = 'learner_profile' AND status IN ('pending', 'syncing', 'error')",
+        orderBy: 'created_at DESC',
+        limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
 
   Future<int> pendingMutationCount({String? userId}) async {
     final rows = await _profile.rawQuery(

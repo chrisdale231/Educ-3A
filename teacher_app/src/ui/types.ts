@@ -16,8 +16,9 @@ export type TeacherInterfaceProps = {
   onSync: () => Promise<void>;
   onEnrollLearner: (learnerId: string, classId: string) => Promise<string | undefined>;
   onCreateClass: (name: string, grade: string, schoolYear: string) => Promise<string | undefined>;
+  onUpdateClass: (classId: string, name: string, grade: string) => Promise<string | undefined>;
   onSignIn: (email: string, password: string) => Promise<string | undefined>;
-  onRegister: (name: string, email: string, password: string) => Promise<{error?: string; message?: string}>;
+  onRegister: (name: string, email: string, password: string, invitation: string) => Promise<{error?: string; message?: string}>;
   onSignOut: () => Promise<void>;
   onTogglePublished: (
     kind: 'lessons' | 'quizzes',

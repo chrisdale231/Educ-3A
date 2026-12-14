@@ -26,12 +26,12 @@ void main() {
     expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
   });
 
-  test('only Sessions 1–3 open before teacher access settings synchronize', () {
+  test('only Sessions 1–4 open before teacher access settings synchronize', () {
     final sync = StudentSyncService(OfflineDatabase());
-    for (var session = 1; session <= 3; session++) {
+    for (var session = 1; session <= 4; session++) {
       expect(sync.canOpenSession(session), isTrue);
     }
-    for (var session = 4; session <= 8; session++) {
+    for (var session = 5; session <= 8; session++) {
       expect(sync.canOpenSession(session), isFalse);
     }
     expect(sync.canOpenSession(0), isFalse);

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../services/app_state.dart';
 import '../services/audio_service.dart';
+import '../services/student_sync_service.dart';
 import 'progress.dart';
 import 'sync_data_screen.dart';
 
@@ -167,7 +168,7 @@ class LearnerProfileScreen extends StatefulWidget {
 class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
   // The generated profile PNG assets are 941 x 1672 pixels.
   static const double _designWidth = 941;
-  static const double _designHeight = 1672;
+  static const double _designHeight = 1870;
 
   late final TextEditingController _nameController;
   late final TextEditingController _ageController;
@@ -184,6 +185,40 @@ class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
     super.initState();
     _editing = !widget.state.hasLearnerProfile;
     _loadSavedValues();
+    widget.state.sync.addListener(_refreshSync);
+  }
+
+  void _refreshSync() {
+    if (mounted) setState(() {});
+  }
+
+  String _syncLabel(String en, String tl, String ceb) =>
+      switch (widget.state.languageCode) {
+        'tl' => tl,
+        'ceb' => ceb,
+        _ => en,
+      };
+
+  Future<void> _syncProfileNow() async {
+    if (widget.state.sync.profilePhase == SyncPhase.syncing) return;
+    widget.audio.effect('tap');
+    await widget.state.syncLearnerProfileNow();
+    if (!mounted) return;
+    final sync = widget.state.sync;
+    _showMessage(switch (sync.profilePhase) {
+      SyncPhase.synced => _syncLabel(
+          'Profile synchronized successfully.',
+          'Matagumpay na na-sync ang iyong profile.',
+          'Malampusong na-sync ang imong profile.'),
+      SyncPhase.error => _syncLabel(
+          'Synchronization failed. Please try again.',
+          'Nabigo ang pag-sync. Pakisubukan muli.',
+          'Napakyas ang pag-sync. Palihog sulayi pag-usab.'),
+      _ => _syncLabel(
+          'Your profile is saved locally and will synchronize when internet connectivity becomes available.',
+          'Naka-save ang iyong profile sa device at awtomatikong magsi-sync kapag may internet connection na.',
+          'Na-save ang imong profile sa device ug awtomatikong mag-sync kung adunay internet connection.'),
+    });
   }
 
   void _loadSavedValues() {
@@ -200,6 +235,7 @@ class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
 
   @override
   void dispose() {
+    widget.state.sync.removeListener(_refreshSync);
     _nameController.dispose();
     _ageController.dispose();
     _gradeController.dispose();
@@ -325,366 +361,509 @@ class _LearnerProfileScreenState extends State<LearnerProfileScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: Center(
-        child: FittedBox(
-          // Stretch the supplied panel to the safe phone area so the profile
-          // stays large and readable on tall Android screens.
-          fit: BoxFit.fill,
-          child: SizedBox(
-            width: _designWidth,
-            height: _designHeight,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Image.asset(
-                    backgroundAsset,
-                    key: ValueKey('profile-background-$backgroundAsset'),
-                    fit: BoxFit.fill,
-                    errorBuilder: (_, __, ___) => _MissingAsset(
-                      dark: dark,
-                      asset: backgroundAsset,
-                    ),
-                  ),
-                ),
-
-                // Use the supplied back button art for the active theme.
-                Positioned(
-                  left: 35,
-                  top: 35,
-                  width: 125,
-                  height: 125,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: IgnorePointer(
+      body: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+                  child: Center(
+                      child: SizedBox(
+                width: constraints.maxWidth,
+                height: math.max(constraints.maxHeight,
+                    _designHeight * constraints.maxWidth / _designWidth),
+                child: FittedBox(
+                  // Stretch the supplied panel to the safe phone area so the profile
+                  // stays large and readable on tall Android screens.
+                  fit: BoxFit.fill,
+                  child: SizedBox(
+                    width: _designWidth,
+                    height: _designHeight,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
                           child: Image.asset(
-                            dark ? _backButtonDarkAsset : _backButtonLightAsset,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
-                            errorBuilder: (_, __, ___) => Image.asset(
-                              _backButtonDarkAsset,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.high,
+                            backgroundAsset,
+                            key:
+                                ValueKey('profile-background-$backgroundAsset'),
+                            fit: BoxFit.fill,
+                            errorBuilder: (_, __, ___) => _MissingAsset(
+                              dark: dark,
+                              asset: backgroundAsset,
                             ),
                           ),
                         ),
-                      ),
-                      Positioned.fill(
-                        child: _TransparentTap(onTap: _close),
-                      ),
-                    ],
-                  ),
-                ),
 
-                Positioned(
-                  right: 5,
-                  top: 16,
-                  width: 390,
-                  height: 130,
-                  child: Semantics(
-                    button: true,
-                    label: 'Open Sync Data',
-                    child: AnimatedScale(
-                      scale: _syncPressed ? 1.08 : 1,
-                      duration: const Duration(milliseconds: 140),
-                      curve: _syncPressed
-                          ? Curves.easeOutBack
-                          : Curves.easeOutCubic,
-                      child: InkWell(
-                        onTap: _openSyncData,
-                        onHighlightChanged: _setSyncPressed,
-                        borderRadius: BorderRadius.circular(50),
-                        child: Image.asset(
-                          dark ? _syncDarkAsset : _syncLightAsset,
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.high,
+                        // Use the supplied back button art for the active theme.
+                        Positioned(
+                          left: 35,
+                          top: 35,
+                          width: 125,
+                          height: 125,
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: Image.asset(
+                                    dark
+                                        ? _backButtonDarkAsset
+                                        : _backButtonLightAsset,
+                                    fit: BoxFit.contain,
+                                    filterQuality: FilterQuality.high,
+                                    errorBuilder: (_, __, ___) => Image.asset(
+                                      _backButtonDarkAsset,
+                                      fit: BoxFit.contain,
+                                      filterQuality: FilterQuality.high,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned.fill(
+                                child: _TransparentTap(onTap: _close),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                ),
 
-                // Avatar centered over the circle supplied by the new
-                // profile background PNG.
-                Positioned(
-                  left: 306,
-                  top: 250,
-                  width: 328,
-                  height: 328,
-                  child: IgnorePointer(
-                    child: ClipOval(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (widget.state.learnerPhotoBytes != null)
-                            Image.memory(
-                              widget.state.learnerPhotoBytes!,
-                              key: const ValueKey('learner-profile-photo'),
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                            )
-                          else
-                            Image.asset(
-                              widget.state.learnerGender == 'female'
-                                  ? 'assets/images/avatar_girl.png'
-                                  : 'assets/images/avatar_boy.png',
-                              key: const ValueKey('learner-profile-avatar'),
-                              fit: BoxFit.cover,
-                              alignment: Alignment.topCenter,
-                              filterQuality: FilterQuality.high,
+                        Positioned(
+                          right: 5,
+                          top: 16,
+                          width: 390,
+                          height: 130,
+                          child: Semantics(
+                            button: true,
+                            label: 'Open Sync Data',
+                            child: AnimatedScale(
+                              scale: _syncPressed ? 1.08 : 1,
+                              duration: const Duration(milliseconds: 140),
+                              curve: _syncPressed
+                                  ? Curves.easeOutBack
+                                  : Curves.easeOutCubic,
+                              child: InkWell(
+                                onTap: _openSyncData,
+                                onHighlightChanged: _setSyncPressed,
+                                borderRadius: BorderRadius.circular(50),
+                                child: Image.asset(
+                                  dark ? _syncDarkAsset : _syncLightAsset,
+                                  fit: BoxFit.contain,
+                                  filterQuality: FilterQuality.high,
+                                ),
+                              ),
                             ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                // Cover the camera artwork baked into the background and put
-                // a clear plus button in front of the profile photo.
-                Positioned(
-                  left: 525,
-                  top: 492,
-                  width: 132,
-                  height: 132,
-                  child: Semantics(
-                    button: true,
-                    label: 'Add profile photo',
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        widget.audio.effect('tap');
-                        _showMessage(
-                          'Profile photo selection can be added later.',
-                        );
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: dark
-                                ? const [
-                                    Color(0xFF7B2DFF),
-                                    Color(0xFF00D9FF),
-                                  ]
-                                : const [
-                                    Color(0xFF4D7CFF),
-                                    Color(0xFF18CFFF),
+                          ),
+                        ),
+
+                        // Avatar centered over the circle supplied by the new
+                        // profile background PNG.
+                        Positioned(
+                          left: 306,
+                          top: 250,
+                          width: 328,
+                          height: 328,
+                          child: IgnorePointer(
+                            child: ClipOval(
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (widget.state.learnerPhotoBytes != null)
+                                    Image.memory(
+                                      widget.state.learnerPhotoBytes!,
+                                      key: const ValueKey(
+                                          'learner-profile-photo'),
+                                      fit: BoxFit.cover,
+                                      gaplessPlayback: true,
+                                    )
+                                  else
+                                    Image.asset(
+                                      widget.state.learnerGender == 'female'
+                                          ? 'assets/images/avatar_girl.png'
+                                          : 'assets/images/avatar_boy.png',
+                                      key: const ValueKey(
+                                          'learner-profile-avatar'),
+                                      fit: BoxFit.cover,
+                                      alignment: Alignment.topCenter,
+                                      filterQuality: FilterQuality.high,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Cover the camera artwork baked into the background and put
+                        // a clear plus button in front of the profile photo.
+                        Positioned(
+                          left: 525,
+                          top: 492,
+                          width: 132,
+                          height: 132,
+                          child: Semantics(
+                            button: true,
+                            label: 'Add profile photo',
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                widget.audio.effect('tap');
+                                _showMessage(
+                                  'Profile photo selection can be added later.',
+                                );
+                              },
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: dark
+                                        ? const [
+                                            Color(0xFF7B2DFF),
+                                            Color(0xFF00D9FF),
+                                          ]
+                                        : const [
+                                            Color(0xFF4D7CFF),
+                                            Color(0xFF18CFFF),
+                                          ],
+                                  ),
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 7,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x660084FF),
+                                      blurRadius: 18,
+                                      spreadRadius: 2,
+                                    ),
                                   ],
-                          ),
-                          border: Border.all(
-                            color: Colors.white,
-                            width: 7,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x660084FF),
-                              blurRadius: 18,
-                              spreadRadius: 2,
+                                ),
+                                child: const Icon(
+                                  Icons.add_rounded,
+                                  color: Colors.white,
+                                  size: 82,
+                                  weight: 700,
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.add_rounded,
-                          color: Colors.white,
-                          size: 82,
-                          weight: 700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Learning progress section supplied for both profile themes.
-                Positioned(
-                  left: 30,
-                  top: 625,
-                  width: 881,
-                  height: 305,
-                  child: _LearningProgressPanel(
-                    state: widget.state,
-                    dark: dark,
-                    tagalog: widget.state.isTagalog,
-                    onProgress: () {
-                      widget.audio.effect('tap');
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ProgressScreen(
-                            state: widget.state,
-                            audio: widget.audio,
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
 
-                // Covers the three baked-in placeholder rows so the five
-                // current profile fields have one clean background layer.
-                Positioned(
-                  left: 35,
-                  top: 940,
-                  width: 871,
-                  height: 505,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(58),
-                    child: ColoredBox(
-                      color: dark
-                          ? const Color(0xFF0A2148)
-                          : const Color(0xFFF7FBFF),
+                        // Learning progress section supplied for both profile themes.
+                        Positioned(
+                          left: 30,
+                          top: 625,
+                          width: 881,
+                          height: 305,
+                          child: _LearningProgressPanel(
+                            state: widget.state,
+                            dark: dark,
+                            tagalog: widget.state.isTagalog,
+                            onProgress: () {
+                              widget.audio.effect('tap');
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => ProgressScreen(
+                                    state: widget.state,
+                                    audio: widget.audio,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+
+                        // Covers the three baked-in placeholder rows so the five
+                        // current profile fields have one clean background layer.
+                        Positioned(
+                          left: 35,
+                          top: 940,
+                          width: 871,
+                          height: 505,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(58),
+                            child: ColoredBox(
+                              color: dark
+                                  ? const Color(0xFF0A2148)
+                                  : const Color(0xFFF7FBFF),
+                            ),
+                          ),
+                        ),
+
+                        _ProfileFieldOverlay(
+                          top: 952,
+                          dark: dark,
+                          label: widget.state.text('Name', 'Pangalan'),
+                          iconAsset: 'assets/images/Name_male.png',
+                          child: _editing
+                              ? _ProfileTextField(
+                                  controller: _nameController,
+                                  dark: dark,
+                                  hint: widget.state.text(
+                                      'Enter your name', 'Ilagay ang pangalan'),
+                                  fieldKey: const ValueKey('profile-name'),
+                                  capitalization: TextCapitalization.words,
+                                )
+                              : _ProfileValue(
+                                  value: widget.state.learnerName,
+                                  dark: dark,
+                                ),
+                        ),
+                        _ProfileFieldOverlay(
+                          top: 1048,
+                          dark: dark,
+                          label: widget.state.text('Gender', 'Kasarian'),
+                          iconAsset: 'assets/images/profile_gender.png',
+                          child: _editing
+                              ? _ProfileGenderField(
+                                  dark: dark,
+                                  value: _gender,
+                                  onChanged: (value) {
+                                    setState(() => _gender = value);
+                                  },
+                                )
+                              : _ProfileValue(
+                                  value: _gender == 'female'
+                                      ? widget.state.text('Female', 'Babae')
+                                      : widget.state.text('Male', 'Lalaki'),
+                                  dark: dark,
+                                ),
+                        ),
+                        _ProfileFieldOverlay(
+                          top: 1144,
+                          dark: dark,
+                          label: widget.state.text('Age', 'Edad'),
+                          iconAsset: 'assets/images/Age.png',
+                          child: _editing
+                              ? _ProfileTextField(
+                                  controller: _ageController,
+                                  dark: dark,
+                                  hint: widget.state
+                                      .text('Enter age', 'Ilagay ang edad'),
+                                  fieldKey: const ValueKey('profile-age'),
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                )
+                              : _ProfileValue(
+                                  value:
+                                      widget.state.learnerAge?.toString() ?? '',
+                                  dark: dark,
+                                ),
+                        ),
+                        _ProfileFieldOverlay(
+                          top: 1240,
+                          dark: dark,
+                          label: widget.state.text('Grade Level', 'Baitang'),
+                          iconAsset: 'assets/images/Grade.png',
+                          child: _editing
+                              ? _ProfileTextField(
+                                  dark: dark,
+                                  controller: _gradeController,
+                                  hint: widget.state.text('Enter grade level',
+                                      'Ilagay ang baitang'),
+                                  fieldKey: const ValueKey('profile-grade'),
+                                )
+                              : _ProfileValue(
+                                  value: widget.state.learnerGradeLevel,
+                                  dark: dark,
+                                ),
+                        ),
+                        _ProfileFieldOverlay(
+                          top: 1336,
+                          dark: dark,
+                          label: widget.state.text('Section', 'Seksyon'),
+                          iconAsset: 'assets/images/Section.png',
+                          child: _editing
+                              ? _ProfileTextField(
+                                  dark: dark,
+                                  controller: _sectionController,
+                                  hint: widget.state.text(
+                                      'Enter section', 'Ilagay ang seksyon'),
+                                  fieldKey: const ValueKey('profile-section'),
+                                  capitalization: TextCapitalization.words,
+                                )
+                              : _ProfileValue(
+                                  value: widget.state.learnerSection,
+                                  dark: dark,
+                                ),
+                        ),
+
+                        Positioned(
+                          left: 35,
+                          top: 1440,
+                          width: 871,
+                          height: 240,
+                          child: _ProfileSyncPanel(
+                            dark: dark,
+                            sync: widget.state.sync,
+                            label: _syncLabel,
+                            onSync: _syncProfileNow,
+                          ),
+                        ),
+
+                        // Buttons are Flutter widgets covering the button artwork.
+                        Positioned(
+                          left: 50,
+                          top: 1710,
+                          width: 400,
+                          height: 125,
+                          child: _ProfileButton(
+                            dark: dark,
+                            text: _editing
+                                ? widget.state.text('Cancel', 'Kanselahin')
+                                : widget.state.text('Close', 'Isara'),
+                            onTap: _saving
+                                ? null
+                                : _editing
+                                    ? _cancel
+                                    : _close,
+                          ),
+                        ),
+                        Positioned(
+                          left: 491,
+                          top: 1710,
+                          width: 400,
+                          height: 125,
+                          child: _ProfileButton(
+                            dark: dark,
+                            primary: true,
+                            text: _editing
+                                ? _saving
+                                    ? widget.state
+                                        .text('Saving...', 'Sine-save...')
+                                    : 'OK'
+                                : widget.state
+                                    .text('Edit Profile', 'I-edit ang Profile'),
+                            icon: _editing
+                                ? _saving
+                                    ? null
+                                    : Icons.check_rounded
+                                : Icons.edit_rounded,
+                            busy: _saving,
+                            onTap: _saving
+                                ? null
+                                : _editing
+                                    ? _saveProfile
+                                    : _editProfile,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
+              )))),
+    );
+  }
+}
 
-                _ProfileFieldOverlay(
-                  top: 952,
-                  dark: dark,
-                  label: widget.state.text('Name', 'Pangalan'),
-                  iconAsset: 'assets/images/Name_male.png',
-                  child: _editing
-                      ? _ProfileTextField(
-                          controller: _nameController,
-                          dark: dark,
-                          hint: widget.state
-                              .text('Enter your name', 'Ilagay ang pangalan'),
-                          fieldKey: const ValueKey('profile-name'),
-                          capitalization: TextCapitalization.words,
-                        )
-                      : _ProfileValue(
-                          value: widget.state.learnerName,
-                          dark: dark,
-                        ),
-                ),
-                _ProfileFieldOverlay(
-                  top: 1048,
-                  dark: dark,
-                  label: widget.state.text('Gender', 'Kasarian'),
-                  iconAsset: 'assets/images/profile_gender.png',
-                  child: _editing
-                      ? _ProfileGenderField(
-                          dark: dark,
-                          value: _gender,
-                          onChanged: (value) {
-                            setState(() => _gender = value);
-                          },
-                        )
-                      : _ProfileValue(
-                          value: _gender == 'female'
-                              ? widget.state.text('Female', 'Babae')
-                              : widget.state.text('Male', 'Lalaki'),
-                          dark: dark,
-                        ),
-                ),
-                _ProfileFieldOverlay(
-                  top: 1144,
-                  dark: dark,
-                  label: widget.state.text('Age', 'Edad'),
-                  iconAsset: 'assets/images/Age.png',
-                  child: _editing
-                      ? _ProfileTextField(
-                          controller: _ageController,
-                          dark: dark,
-                          hint:
-                              widget.state.text('Enter age', 'Ilagay ang edad'),
-                          fieldKey: const ValueKey('profile-age'),
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                        )
-                      : _ProfileValue(
-                          value: widget.state.learnerAge?.toString() ?? '',
-                          dark: dark,
-                        ),
-                ),
-                _ProfileFieldOverlay(
-                  top: 1240,
-                  dark: dark,
-                  label: widget.state.text('Grade Level', 'Baitang'),
-                  iconAsset: 'assets/images/Grade.png',
-                  child: _editing
-                      ? _ProfileTextField(
-                          dark: dark,
-                          controller: _gradeController,
-                          hint: widget.state
-                              .text('Enter grade level', 'Ilagay ang baitang'),
-                          fieldKey: const ValueKey('profile-grade'),
-                        )
-                      : _ProfileValue(
-                          value: widget.state.learnerGradeLevel,
-                          dark: dark,
-                        ),
-                ),
-                _ProfileFieldOverlay(
-                  top: 1336,
-                  dark: dark,
-                  label: widget.state.text('Section', 'Seksyon'),
-                  iconAsset: 'assets/images/Section.png',
-                  child: _editing
-                      ? _ProfileTextField(
-                          dark: dark,
-                          controller: _sectionController,
-                          hint: widget.state
-                              .text('Enter section', 'Ilagay ang seksyon'),
-                          fieldKey: const ValueKey('profile-section'),
-                          capitalization: TextCapitalization.words,
-                        )
-                      : _ProfileValue(
-                          value: widget.state.learnerSection,
-                          dark: dark,
-                        ),
-                ),
+class _ProfileSyncPanel extends StatelessWidget {
+  const _ProfileSyncPanel({
+    required this.dark,
+    required this.sync,
+    required this.label,
+    required this.onSync,
+  });
 
-                // Buttons are Flutter widgets covering the button artwork.
-                Positioned(
-                  left: 50,
-                  top: 1472,
-                  width: 400,
-                  height: 125,
-                  child: _ProfileButton(
-                    dark: dark,
-                    text: _editing
-                        ? widget.state.text('Cancel', 'Kanselahin')
-                        : widget.state.text('Close', 'Isara'),
-                    onTap: _saving
-                        ? null
-                        : _editing
-                            ? _cancel
-                            : _close,
-                  ),
-                ),
-                Positioned(
-                  left: 491,
-                  top: 1472,
-                  width: 400,
-                  height: 125,
-                  child: _ProfileButton(
-                    dark: dark,
-                    primary: true,
-                    text: _editing
-                        ? _saving
-                            ? widget.state.text('Saving...', 'Sine-save...')
-                            : 'OK'
-                        : widget.state
-                            .text('Edit Profile', 'I-edit ang Profile'),
-                    icon: _editing
-                        ? _saving
-                            ? null
-                            : Icons.check_rounded
-                        : Icons.edit_rounded,
-                    busy: _saving,
-                    onTap: _saving
-                        ? null
-                        : _editing
-                            ? _saveProfile
-                            : _editProfile,
-                  ),
-                ),
-              ],
+  final bool dark;
+  final StudentSyncService sync;
+  final String Function(String, String, String) label;
+  final VoidCallback onSync;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = dark ? Colors.white : _navy;
+    final status = switch (sync.profilePhase) {
+      SyncPhase.local =>
+        label('Saved Locally', 'Naka-save sa Device', 'Na-save sa Device'),
+      SyncPhase.pending => label(
+          'Pending Sync', 'Naghihintay na Mag-sync', 'Naghulat nga Ma-sync'),
+      SyncPhase.syncing => label('Syncing...', 'Nagsi-sync...', 'Nag-sync...'),
+      SyncPhase.synced => label('Synced', 'Na-sync na', 'Na-sync na'),
+      SyncPhase.error =>
+        label('Sync Failed', 'Nabigong Mag-sync', 'Napakyas ang Pag-sync'),
+    };
+    final last = sync.profileLastSyncedAt?.toLocal();
+    final lastText = last == null
+        ? '—'
+        : '${last.year}-${last.month.toString().padLeft(2, '0')}-${last.day.toString().padLeft(2, '0')} '
+            '${TimeOfDay.fromDateTime(last).format(context)}';
+    final error = (sync.profileLastError ?? '').toLowerCase();
+    final failureMessage = error.contains('auth') || error.contains('jwt')
+        ? label(
+            'Authentication expired. Reconnect and try again.',
+            'Nag-expire ang pag-sign in. Kumonekta at subukan muli.',
+            'Na-expire ang pag-sign in. Ikonekta ug sulayi pag-usab.')
+        : error.contains('timeout') ||
+                error.contains('socket') ||
+                error.contains('network') ||
+                error.contains('connection')
+            ? label(
+                'Connection failed. Your profile remains saved locally.',
+                'Nabigo ang koneksyon. Naka-save pa rin ang profile sa device.',
+                'Napakyas ang koneksyon. Na-save gihapon ang profile sa device.')
+            : label(
+                'Server rejected the update. Please try again.',
+                'Tinanggihan ng server ang update. Pakisubukan muli.',
+                'Gisalikway sa server ang update. Palihog sulayi pag-usab.');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xDD0A2148) : const Color(0xEAF7FBFF),
+        borderRadius: BorderRadius.circular(42),
+        border: Border.all(color: _cyan, width: 2),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+            label('Data Synchronization', 'Pag-synchronize ng Data',
+                'Pag-sync sa Data'),
+            style: TextStyle(
+                color: ink, fontSize: 30, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        Text(
+            '${label('Automatic Sync', 'Awtomatikong Pag-sync', 'Awtomatikong Pag-sync')}: '
+            '${label('Enabled', 'Naka-enable', 'Naka-enable')}  •  '
+            '${sync.connectionOnline ? label('Online', 'Online', 'Online') : label('Offline', 'Offline', 'Offline')}',
+            style: TextStyle(color: ink, fontSize: 21)),
+        Text(
+            '$status  •  ${label('Last Synced', 'Huling Pag-sync', 'Kataposang Pag-sync')}: $lastText',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: ink, fontSize: 20)),
+        if (sync.profilePhase == SyncPhase.error)
+          Text(failureMessage,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFB52237), fontSize: 16)),
+        const Spacer(),
+        Align(
+          alignment: Alignment.centerRight,
+          child: InkWell(
+            key: const ValueKey('profile-sync-now'),
+            onTap: sync.profilePhase == SyncPhase.syncing ? null : onSync,
+            borderRadius: BorderRadius.circular(28),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 9),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                    colors: [Color(0xFF00D7F5), Color(0xFF0860EC)]),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (sync.profilePhase == SyncPhase.syncing)
+                  const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                else
+                  const Icon(Icons.sync_rounded, color: Colors.white, size: 26),
+                const SizedBox(width: 8),
+                Text(label('Sync Now', 'I-sync Ngayon', 'I-sync Karon'),
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800)),
+              ]),
             ),
           ),
         ),
-      ),
+      ]),
     );
   }
 }

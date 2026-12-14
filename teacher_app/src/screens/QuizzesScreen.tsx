@@ -60,6 +60,8 @@ export function QuizzesScreen({
     ? data.results.filter(r => r.quizId === selected.id && r.total > 0 && r.status === 'graded')
     : [];
   const selectedAccuracy = average(selectedResults.map(scorePercent));
+  const session4Own = data.results.filter(result => result.sessionNumber === 4 &&
+    result.activity === 'OWN' && result.total > 0 && result.status === 'graded');
   return (
     <View style={S.pageBody}>
       <View style={S.controls}>
@@ -99,9 +101,9 @@ export function QuizzesScreen({
         ]}
       />
       <View style={S.twoColumns}>
+        <View style={S.wideColumn}>
         <Panel
           title="Quiz List"
-          style={S.wideColumn}
           action={<Text style={S.countBadge}>{filtered.length} Quizzes</Text>}
         >
           <Table
@@ -139,6 +141,19 @@ export function QuizzesScreen({
             <Empty text="No quizzes match the current filters." />
           )}
         </Panel>
+        <Panel title="Session 4 OWN · Mass, Volume & Density Assessment">
+          <Text style={S.muted}>Ten questions in the learner app. Showing only synchronized, graded attempts.</Text>
+          <Table headers={[["Learner", 1.6], ["Score", 0.7], ["Accuracy", 0.8], ["Submitted", 1.3]]}>
+            {session4Own.slice(0, 12).map(result => <Row key={result.id} onPress={() => onNavigate('Results')}>
+              <Cell text={result.studentName} flex={1.6} bold />
+              <Cell text={`${result.score}/${result.total}`} flex={0.7} />
+              <Cell text={`${scorePercent(result)}%`} flex={0.8} />
+              <Cell text={result.submittedAt ?? result.syncedAt} flex={1.3} />
+            </Row>)}
+          </Table>
+          {!session4Own.length && <Empty text="No synchronized Session 4 OWN attempts yet." />}
+        </Panel>
+        </View>
         <Panel title="Quiz Details" style={S.narrowColumn}>
           {selected ? (
             <>

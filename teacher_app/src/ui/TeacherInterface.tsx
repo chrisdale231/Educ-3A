@@ -1,5 +1,5 @@
 import React, {useState,useMemo,useEffect} from 'react';
-import {useWindowDimensions} from 'react-native';
+import {AppState,Linking,useWindowDimensions} from 'react-native';
 
 import {TeacherLayout} from '../components/layout/TeacherLayout';
 import type {TeacherInterfaceProps as Props,Page} from './types';
@@ -17,6 +17,18 @@ import {ReportsScreen} from '../screens/ReportsScreen';
 import {SettingsScreen} from '../screens/SettingsScreen';
 
 export function TeacherInterface(props: Props): React.JSX.Element {
+  useEffect(() => {
+    let last = 0;
+    const check = () => {
+      if (Date.now() - last < 2 * 60 * 60 * 1000) return;
+      last = Date.now();
+      Linking.openURL('beacon-update://auto').catch(() => {});
+    };
+    check();
+    const timer = setInterval(check, 2 * 60 * 60 * 1000);
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, []);
   const { width } = useWindowDimensions();
   const small = width < 1200;
   const [page, setPage] = useState<Page>('Overview');
@@ -25,6 +37,7 @@ export function TeacherInterface(props: Props): React.JSX.Element {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [invitation, setInvitation] = useState('');
   const [registering, setRegistering] = useState(false);
   const [authError, setAuthError] = useState<string>();
   const [authNotice, setAuthNotice] = useState<string>();
@@ -105,13 +118,14 @@ export function TeacherInterface(props: Props): React.JSX.Element {
     setAuthBusy(true);
     setAuthError(undefined);
     try {
-      const result = await props.onRegister(name, email, password);
+      const result = await props.onRegister(name, email, password, invitation);
       setAuthError(result.error);
       setAuthNotice(result.message);
       if (!result.error) {
         setRegistering(false);
         setPassword('');
         setConfirmPassword('');
+        setInvitation('');
       }
     } catch (error) {
       setAuthError(`Account registration could not complete: ${String(error)}`);
@@ -176,6 +190,7 @@ export function TeacherInterface(props: Props): React.JSX.Element {
             data={props.data}
             signedIn={!!props.signedInEmail}
             onCreateClass={props.onCreateClass}
+            onUpdateClass={props.onUpdateClass}
             query={query}
             setQuery={setQuery}
             selected={selectedClassRecord}
@@ -277,11 +292,11 @@ export function TeacherInterface(props: Props): React.JSX.Element {
             {...props}
             tab={settingsTab}
             setTab={setSettingsTab}
-            version={version}
+            version={`${version}.0`}
           />
         );
     }
   };
 
-  return <TeacherLayout small={small} page={page} onNavigate={setNavigation} headerProps={{page,small,props,accountOpen,setAccountOpen,email,setEmail:(value: string) => {setEmail(value); setAuthError(undefined);},password,setPassword:(value: string) => {setPassword(value); setAuthError(undefined);},name,setName,confirmPassword,setConfirmPassword,registering,setRegistering:(value: boolean) => {setRegistering(value); setAuthError(undefined); setAuthNotice(undefined);},authError,authNotice,authBusy,signIn,register}}>{content()}</TeacherLayout>;
+  return <TeacherLayout small={small} page={page} onNavigate={setNavigation} headerProps={{page,small,props,accountOpen,setAccountOpen,email,setEmail:(value: string) => {setEmail(value); setAuthError(undefined);},password,setPassword:(value: string) => {setPassword(value); setAuthError(undefined);},name,setName,confirmPassword,setConfirmPassword,invitation,setInvitation,registering,setRegistering:(value: boolean) => {setRegistering(value); setAuthError(undefined); setAuthNotice(undefined);},authError,authNotice,authBusy,signIn,register}}>{content()}</TeacherLayout>;
 }
